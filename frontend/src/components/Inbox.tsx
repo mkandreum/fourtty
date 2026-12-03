@@ -54,6 +54,7 @@ const Inbox: React.FC = () => {
                             <div
                                 key={otherUser.id}
                                 onClick={() => openChatWith(otherUser)}
+                                data-open-chat
                                 className="flex items-center gap-4 p-4 border-b border-[var(--border-soft)] hover:bg-[var(--border-soft)] cursor-pointer transition-colors"
                             >
                                 <img

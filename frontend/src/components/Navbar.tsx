@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Home, Image as ImageIcon, Search, User, Bell, Camera, Sun, Moon, LogOut, Plus, UserPlus, MessageSquare, X, Tag, Mail, BarChart2 } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Search, Bell, Sun, Moon, LogOut, UserPlus, MessageSquare, X, Tag, Mail, BarChart2, Heart, Home, Image as ImageIcon, User, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -9,6 +9,51 @@ import PhotoUploadModal from './PhotoUploadModal';
 import Invitations from './Invitations';
 import Inbox from './Inbox';
 import api from '../api';
+import { LiquidBadge, LiquidSheet, showIsland, useFan } from './LiquidUI';
+import { ACCENT, glassFor, icons } from '../liquid';
+
+type Panel = 'invitations' | 'notifications' | 'messages' | null;
+
+const NOTIF_ICON: Record<string, string> = {
+    message: icons.chat, friendship: icons.users, friendship_accepted: icons.users,
+    like: icons.heart, comment_post: icons.comment, comment_photo: icons.comment,
+    tag_photo: icons.tag, tag_post: icons.tag,
+};
+
+const useIsMobile = () => {
+    const query = '(max-width: 767px)';
+    const [mobile, setMobile] = useState(() => window.matchMedia(query).matches);
+    useEffect(() => {
+        const mq = window.matchMedia(query);
+        const onChange = () => setMobile(mq.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
+    return mobile;
+};
+
+/** Botón de la barra inferior: el fondo activo (degradado de Fourtty) viaja con muelle entre pestañas. */
+const NavButton: React.FC<{ label: string; active: boolean; onClick: () => void; children: React.ReactNode }> = ({ label, active, onClick, children }) => (
+    <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        title={label}
+        className={`ft-nav-btn ${active ? 'ft-nav-btn-on' : ''}`}
+    >
+        {active && (
+            <motion.span
+                layoutId="ft-nav-active"
+                className="ft-nav-active"
+                transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+            />
+        )}
+        <span className="ft-nav-ico">{children}</span>
+    </button>
+);
+
+type Tab = 'home' | 'photos' | 'notifications' | 'profile' | 'messages' | null;
 
 const Navbar: React.FC = () => {
     const { user, logout } = useAuth();
@@ -16,15 +61,22 @@ const Navbar: React.FC = () => {
     const { socket } = useSocket();
     const navigate = useNavigate();
     const location = useLocation();
+    const isMobile = useIsMobile();
 
     const [unreadNotifs, setUnreadNotifs] = useState(0);
     const [notifications, setNotifications] = useState<any[]>([]);
     const [showUploadModal, setShowUploadModal] = useState(false);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
-    const [showInvitations, setShowInvitations] = useState(false);
-    const [showNotifs, setShowNotifs] = useState(false);
-    const [showMessagesModal, setShowMessagesModal] = useState(false);
+    const [panel, setPanel] = useState<Panel>(null);
     const [stats, setStats] = useState({ visits: 0 });
+    const [topHidden, setTopHidden] = useState(false);
+
+    const bottomNavRef = useRef<HTMLElement>(null);
+    const plusRef = useRef<HTMLButtonElement>(null);
+    const topBarRef = useRef<HTMLElement>(null);
+    const latest = useRef({ panel, path: location.pathname, navigate });
+    latest.current = { panel, path: location.pathname, navigate };
+    const notifClickRef = useRef<(n: any) => void>(() => undefined);
 
     useEffect(() => {
         if (!user) return;
@@ -36,7 +88,7 @@ const Navbar: React.FC = () => {
                     api.get('/stats')
                 ]);
                 setNotifications(notifsRes.data.notifications);
-                setUnreadNotifs(notifsRes.data.unreadCount || notifsRes.data.notifications.filter((n: any) => !n.read).length);
+                setUnreadNotifs(notifsRes.data.unreadCount ?? notifsRes.data.notifications.filter((n: any) => !n.read).length);
                 setStats({ visits: statsRes.data.visits });
             } catch (e) {
                 console.error(e);
@@ -48,6 +100,16 @@ const Navbar: React.FC = () => {
             const handleNewNotif = (notification: any) => {
                 setNotifications(prev => [notification, ...prev]);
                 setUnreadNotifs(prev => prev + 1);
+                // Aviso en directo en la isla de cristal; al tocarla se abre la notificación
+                if (notification?.content) {
+                    showIsland({
+                        title: notification.type === 'message' ? 'Nuevo mensaje' : 'Fourtty',
+                        text: notification.content,
+                        icon: NOTIF_ICON[notification.type] || icons.bell,
+                        accent: ACCENT.dark,
+                        onTap: () => notifClickRef.current(notification),
+                    });
+                }
             };
             socket.on('notification', handleNewNotif);
             return () => {
@@ -56,47 +118,81 @@ const Navbar: React.FC = () => {
         }
     }, [user, socket]);
 
-    if (!user) return null;
+    const closeAllModals = useCallback(() => setPanel(null), []);
+    const togglePanel = useCallback((p: Exclude<Panel, null>) => setPanel(cur => (cur === p ? null : p)), []);
 
-    const bottomNavItemsLeft = [
-        { path: '/', icon: <Home size={20} />, label: 'Inicio' },
-        { path: '/profile/photos', icon: <ImageIcon size={20} />, label: 'Fotos' },
-    ];
+    const pickPhoto = () => document.getElementById('nav-photo-upload')?.click();
 
-    const bottomNavItemsRight = [
-        { path: '#', icon: <Bell size={20} />, label: 'Notificaciones' },
-        { path: '/profile', icon: <User size={20} />, label: 'Perfil' },
-    ];
+    /* ───── Barra inferior original con cristal líquido (LiquidUI) ───── */
+    useEffect(() => {
+        const LB = (window as any).LiquidBar;
+        if (!LB || !bottomNavRef.current) return;
+        const off = LB.liquidGlass(bottomNavRef.current, glassFor(theme), { radius: null });
+        return () => off();
+    }, [theme, !!user]);
 
-    const currentPath = location.pathname;
-
-    const closeAllModals = () => {
-        setShowInvitations(false);
-        setShowNotifs(false);
-        setShowMessagesModal(false);
-    };
-
-    const toggleModal = (modalName: 'invitations' | 'notifications' | 'messages') => {
-        if (modalName === 'invitations') {
-            setShowInvitations(!showInvitations);
-            if (!showInvitations) {
-                setShowNotifs(false);
-                setShowMessagesModal(false);
+    // Mantener pulsado el «+»: abanico con lo que se puede publicar (un toque sube una foto)
+    useFan(plusRef, [
+        { label: 'Foto', icon: icons.camera, onSelect: () => pickPhoto() },
+        {
+            label: 'Estado', icon: icons.status, onSelect: () => {
+                setPanel(null);
+                navigate('/');
+                setTimeout(() => document.getElementById('composer-input')?.focus(), 350);
             }
-        } else if (modalName === 'notifications') {
-            setShowNotifs(!showNotifs);
-            if (!showNotifs) {
-                setShowInvitations(false);
-                setShowMessagesModal(false);
-            }
-        } else if (modalName === 'messages') {
-            setShowMessagesModal(!showMessagesModal);
-            if (!showMessagesModal) {
-                setShowInvitations(false);
-                setShowNotifs(false);
-            }
-        }
-    };
+        },
+        { label: 'Invitar', icon: icons.invite, onSelect: () => setPanel('invitations') },
+    ], { angles: [215, 325], radius: 96, glass: glassFor(theme) }, [theme, !!user]);
+
+    /* ───── Barra superior: cristal líquido que se esconde al bajar ───── */
+    useEffect(() => {
+        const LB = (window as any).LiquidBar;
+        if (!LB || !topBarRef.current) return;
+        const off = LB.liquidGlass(topBarRef.current, glassFor(theme), { radius: null });
+        return () => off();
+    }, [theme, !!user]);
+
+    useEffect(() => {
+        let lastY = window.scrollY;
+        let run = 0;
+        let ticking = false;
+        const onScroll = () => {
+            if (ticking) return;
+            ticking = true;
+            requestAnimationFrame(() => {
+                const y = window.scrollY;
+                const dy = y - lastY;
+                lastY = y;
+                if (y < 60) { setTopHidden(false); run = 0; }
+                else {
+                    run = Math.sign(dy) === Math.sign(run) ? run + dy : dy;
+                    if (run > 50) setTopHidden(true);
+                    else if (run < -8) setTopHidden(false);
+                }
+                ticking = false;
+            });
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
+
+    // Al cambiar de página, la barra superior vuelve a verse
+    useEffect(() => { setTopHidden(false); }, [location.pathname]);
+
+    // Otros componentes (p. ej. «Ver las novedades» del muro) pueden abrir un panel
+    useEffect(() => {
+        const open = (e: Event) => setPanel((e as CustomEvent<Panel>).detail);
+        window.addEventListener('fourtty:open-panel', open);
+        return () => window.removeEventListener('fourtty:open-panel', open);
+    }, []);
+
+    // Escape cierra los paneles de escritorio
+    useEffect(() => {
+        if (!panel) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(null); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [panel]);
 
     const handleNotificationClick = async (notif: any) => {
         try {
@@ -130,295 +226,263 @@ const Navbar: React.FC = () => {
             navigate('/');
         }
     };
+    notifClickRef.current = handleNotificationClick;
+
+    if (!user) return null;
+
+    const path = location.pathname;
+    const activeTab: Tab =
+        panel === 'notifications' ? 'notifications'
+            : panel === 'messages' ? 'messages'
+                : path.startsWith('/profile/photos') ? 'photos'
+                    : path.startsWith('/profile') ? 'profile'
+                        : path === '/messages' ? 'messages'
+                            : path === '/' ? 'home' : null;
+
+    const go = (to: string) => {
+        setPanel(null);
+        if (to !== path) navigate(to);
+        else window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const markAllRead = async () => {
+        await api.put('/notifications/read-all');
+        setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+        setUnreadNotifs(0);
+    };
+
+    /* ───── Contenido de los paneles (igual en escritorio y móvil) ───── */
+    const notificationsBody = (
+        <>
+            <div className="overflow-y-auto overscroll-contain pr-1 sm:pr-2 custom-scrollbar space-y-2 sm:space-y-3">
+                {notifications.length === 0 ? (
+                    <div className="py-8 sm:py-10 text-center text-[var(--text-muted)] italic text-xs sm:text-sm">
+                        No tienes notificaciones
+                    </div>
+                ) : (
+                    notifications.map((notif) => (
+                        <button
+                            type="button"
+                            key={notif.id}
+                            onClick={() => handleNotificationClick(notif)}
+                            className={`w-full text-left p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-[var(--border-color)] cursor-pointer transition-colors hover:bg-[var(--border-soft)] active:bg-[var(--border-color)] group relative overflow-hidden touch-manipulation ${!notif.read ? 'bg-[var(--border-soft)]' : 'opacity-60'}`}
+                        >
+                            {!notif.read && (
+                                <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-[var(--accent)] rounded-full m-2 sm:m-3 shadow-[0_0_8px_rgba(var(--accent-rgb),0.6)]" />
+                            )}
+                            <div className="flex gap-2 sm:gap-3">
+                                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--border-soft)] flex items-center justify-center shrink-0 border border-[var(--border-color)] text-[var(--accent)]">
+                                    {['comment_photo', 'comment_post'].includes(notif.type) && <MessageSquare size={17} />}
+                                    {['tag_photo', 'tag_post'].includes(notif.type) && <Tag size={17} />}
+                                    {['photo_post', 'video_post', 'status_post'].includes(notif.type) && <Bell size={17} />}
+                                    {notif.type === 'message' && <Mail size={17} />}
+                                    {notif.type === 'like' && <Heart size={17} />}
+                                    {['friendship', 'friendship_accepted'].includes(notif.type) && <UserPlus size={17} />}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-[13px] text-[var(--text-main)] leading-snug group-hover:text-[var(--accent)] transition-colors">
+                                        {notif.content}
+                                    </p>
+                                    <p className="text-[10px] text-[var(--text-muted)] font-bold uppercase mt-1 tracking-widest">
+                                        {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                    </p>
+                                </div>
+                            </div>
+                        </button>
+                    ))
+                )}
+            </div>
+            {notifications.length > 0 && (
+                <button
+                    onClick={markAllRead}
+                    className="mt-3 sm:mt-4 py-2.5 text-[11px] font-black text-[var(--text-muted)] hover:text-[var(--accent)] active:text-[var(--accent)] uppercase tracking-widest transition-colors touch-manipulation"
+                >
+                    Marcar todas como leídas
+                </button>
+            )}
+        </>
+    );
+
+    const desktopPanel = (title: string, icon: React.ReactNode, body: React.ReactNode, width: string) => (
+        <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.97 }}
+            transition={{ type: 'spring', damping: 26, stiffness: 380 }}
+            className="fixed bottom-[calc(108px+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[60] flex justify-center"
+            role="dialog"
+            aria-label={title}
+        >
+            <div className={`glass p-1 rounded-[2.5rem] shadow-2xl ring-1 ring-[var(--border-color)] w-full ${width} overflow-hidden`}>
+                <div className="bg-[var(--card-bg)]/95 backdrop-blur-xl p-5 sm:p-6 flex flex-col max-h-[70vh]">
+                    <div className="flex items-center justify-between mb-4">
+                        <h3 className="text-xl font-bold text-[var(--text-main)] flex items-center gap-2">
+                            {icon}
+                            <span>{title}</span>
+                        </h3>
+                        <button
+                            onClick={closeAllModals}
+                            aria-label="Cerrar"
+                            className="p-2 hover:bg-[var(--border-soft)] active:bg-[var(--border-color)] rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors touch-manipulation"
+                        >
+                            <X size={20} />
+                        </button>
+                    </div>
+                    {body}
+                </div>
+            </div>
+        </motion.div>
+    );
+
+    const sheetGlass = glassFor(theme);
 
     return (
         <>
-            {/* TOP BAR - Compact Utilities */}
-            <div className="fixed top-2 sm:top-4 left-0 right-0 z-50 flex justify-center px-2 sm:px-4 pt-[env(safe-area-inset-top,0px)]">
+            <input
+                type="file"
+                id="nav-photo-upload"
+                className="hidden"
+                accept="image/*"
+                onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setSelectedFile(file);
+                    setShowUploadModal(true);
+                    e.target.value = '';
+                }}
+            />
+
+            {/* BARRA SUPERIOR: cristal líquido con la marca; se esconde al bajar */}
+            <div
+                className={`ft-topbar fixed top-0 left-0 right-0 z-50 flex justify-center px-3 sm:px-4 ${topHidden ? 'ft-topbar-hidden' : ''}`}
+                style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)' }}
+            >
                 <nav
-                    className="glass flex items-center justify-between gap-1 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-full shadow-[0_12px_40px_rgba(0,0,0,0.1)] ring-1 ring-[var(--border-color)] w-auto min-w-[180px] sm:min-w-[200px] max-w-[calc(100vw-16px)] relative overflow-hidden"
+                    ref={topBarRef}
+                    aria-label="Utilidades"
+                    className="flex items-center justify-center gap-1 px-1.5 h-[52px] rounded-full w-auto max-w-[calc(100vw-24px)]"
                 >
-                    <div className="flex items-center gap-0.5 sm:gap-1">
-                        {/* Search moved to top utility bar */}
+                    <div className="flex items-center gap-0.5">
                         <button
                             onClick={() => navigate('/people')}
-                            className="p-1.5 sm:p-2 text-[var(--text-muted)] hover:text-[var(--text-main)] active:text-[var(--text-main)] hover:bg-white/5 active:bg-white/10 rounded-full transition-all touch-manipulation"
+                            className="ft-icon-btn"
                             title="Buscar gente"
+                            aria-label="Buscar gente"
                         >
-                            <Search size={18} className="sm:w-5 sm:h-5" />
+                            <Search size={20} />
                         </button>
 
                         <button
-                            onClick={() => toggleModal('invitations')}
-                            className={`p-1.5 sm:p-2 rounded-full transition-all touch-manipulation ${showInvitations ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] active:text-[var(--text-main)] hover:bg-white/5 active:bg-white/10'}`}
+                            onClick={() => togglePanel('invitations')}
+                            className={`ft-icon-btn ${panel === 'invitations' ? 'ft-icon-btn-on' : ''}`}
                             title="Invitaciones"
+                            aria-label="Invitaciones"
                         >
-                            <UserPlus size={18} className="sm:w-5 sm:h-5" />
+                            <UserPlus size={20} />
                         </button>
 
-                        {/* Mobile Visit Counter */}
-                        <div className="md:hidden flex items-center gap-1.5 px-3 py-1 bg-[var(--accent)]/10 rounded-full border border-[var(--accent)]/20 active:scale-95 transition-all" onClick={() => navigate('/profile')}>
-                            <BarChart2 size={14} className="text-[var(--accent)]" />
-                            <span className="text-[11px] font-black text-[var(--accent)]">
-                                {stats.visits}
-                            </span>
-                        </div>
-                    </div>
+                        <button
+                            onClick={() => navigate('/profile')}
+                            className="flex items-center gap-1.5 h-9 px-3 bg-[var(--accent)]/12 rounded-full border border-[var(--accent)]/25 active:scale-95 transition-transform touch-manipulation"
+                            title="Visitas al perfil"
+                            aria-label={`${stats.visits} visitas al perfil`}
+                        >
+                            <BarChart2 size={15} className="text-[var(--accent)]" />
+                            <span className="text-[12px] font-black text-[var(--accent)] tabular-nums">{stats.visits}</span>
+                        </button>
 
-                    <div className="flex items-center gap-0.5 sm:gap-1">
                         <button
                             onClick={toggleTheme}
-                            className="p-1.5 sm:p-2 text-[var(--text-muted)] hover:text-[var(--text-main)] active:text-[var(--text-main)] hover:bg-white/5 active:bg-white/10 rounded-full transition-all touch-manipulation"
+                            className="ft-icon-btn"
+                            title={theme === 'light' ? 'Modo oscuro' : 'Modo claro'}
+                            aria-label={theme === 'light' ? 'Modo oscuro' : 'Modo claro'}
                         >
-                            {theme === 'light' ? <Moon size={18} className="sm:w-5 sm:h-5" /> : <Sun size={18} className="sm:w-5 sm:h-5" />}
+                            {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
                         </button>
-
-                        <div className="h-3 sm:h-4 w-[1px] bg-[var(--border-color)] mx-0.5 sm:mx-1" />
 
                         <button
                             onClick={logout}
-                            className="p-1.5 sm:p-2 text-red-400 hover:text-red-500 active:text-red-600 transition-colors flex items-center gap-1 sm:gap-1.5 group touch-manipulation"
+                            className="ft-icon-btn !text-red-400 hover:!text-red-500"
+                            title="Salir"
+                            aria-label="Salir"
                         >
-                            <LogOut size={18} className="sm:w-5 sm:h-5" />
-                            <span className="text-[11px] sm:text-[12px] font-bold hidden md:inline group-hover:block transition-all">Salir</span>
+                            <LogOut size={20} />
                         </button>
                     </div>
                 </nav>
             </div>
 
-            {/* BOTTOM NAV - Balanced Core Navigation (3 + Logo + 3) */}
-            <div className="fixed bottom-0 left-0 right-0 z-50 flex justify-center px-1 sm:px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] md:pb-8">
-                <nav
-                    className="glass flex items-center gap-0.5 sm:gap-1 md:gap-3 p-1 sm:p-1.5 rounded-full shadow-[0_20px_50px_rgba(0,0,0,0.5)] ring-1 ring-white/40 max-w-[98vw] sm:max-w-[95vw] md:max-w-full relative overflow-hidden backdrop-blur-3xl bg-black/20 dark:bg-white/5"
-                >
-                    {/* LEFT SECTION (3 icons) */}
-                    <div className="flex items-center gap-0.5 md:gap-1 bg-black/5 dark:bg-white/5 p-0.5 sm:p-1 rounded-full relative">
-                        {bottomNavItemsLeft.map((item) => {
-                            const active = currentPath === item.path;
-                            return (
-                                <Link
-                                    key={item.path}
-                                    to={item.path}
-                                    className={`relative z-10 p-2 sm:p-2.5 md:p-3 rounded-full transition-all duration-300 flex items-center justify-center touch-manipulation ${active ? 'text-white' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] active:text-[var(--text-main)]'}`}
-                                >
-                                    {React.cloneElement(item.icon as React.ReactElement<{ size?: number; className?: string }>, { size: 18, className: 'sm:w-5 sm:h-5' })}
-                                    {active && (
-                                        <div className="absolute inset-0 bg-gradient-to-tr from-[var(--accent)] to-violet-500 rounded-full -z-10 shadow-[0_0_15px_rgba(var(--accent-rgb),0.5)]" />
-                                    )}
-                                </Link>
-                            );
-                        })}
-
-                        {/* Upload Button in Left Group */}
-                        <div className="relative">
-                            <input
-                                type="file"
-                                id="nav-photo-upload"
-                                className="hidden"
-                                accept="image/*"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (!file) return;
-                                    setSelectedFile(file);
-                                    setShowUploadModal(true);
-                                    e.target.value = '';
-                                }}
-                            />
-                            <button
-                                onClick={() => document.getElementById('nav-photo-upload')?.click()}
-                                className="w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 bg-white/5 text-[var(--accent)] rounded-full hover:bg-[var(--accent)] active:bg-[var(--accent)] hover:text-white active:text-white transition-all duration-300 flex items-center justify-center active:scale-90 touch-manipulation"
-                            >
-                                <Plus size={20} className="sm:w-6 sm:h-6" strokeWidth={3} />
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* CENTER SECTION (Centered Logo) */}
-                    <div
-                        onClick={() => navigate('/')}
-                        className="flex flex-col items-center justify-center px-1 sm:px-2 md:px-5 cursor-pointer hover:scale-105 active:scale-95 transition-transform touch-manipulation"
-                    >
-                        <span className="brand-font text-[18px] sm:text-[20px] md:text-[28px] leading-none mb-0.5">fourtty</span>
-                        <div className="w-5 sm:w-6 md:w-8 h-0.5 sm:h-1 bg-[var(--accent)] rounded-full opacity-50" />
-                    </div>
-
-                    {/* RIGHT SECTION (3 icons) */}
-                    <div className="flex items-center gap-0.5 md:gap-1 bg-black/5 dark:bg-white/5 p-0.5 sm:p-1 rounded-full relative">
-                        {bottomNavItemsRight.map((item) => {
-                            const active = item.path === '/profile'
-                                ? (currentPath.startsWith('/profile') && !currentPath.startsWith('/profile/photos'))
-                                : currentPath === item.path;
-
-                            return (
-                                <Link
-                                    key={item.path}
-                                    to={item.path === '#' ? '#' : item.path}
-                                    onClick={item.path === '#' ? (e) => { e.preventDefault(); toggleModal('notifications'); } : undefined}
-                                    className={`relative z-10 p-2 sm:p-2.5 md:p-3 rounded-full transition-all duration-300 flex items-center justify-center touch-manipulation ${active ? 'text-white' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] active:text-[var(--text-main)]'}`}
-                                >
-                                    <div className="relative">
-                                        {React.cloneElement(item.icon as React.ReactElement<{ size?: number; className?: string }>, { size: 18, className: 'sm:w-5 sm:h-5' })}
-                                        {item.path === '#' && unreadNotifs > 0 && (
-                                            <span className="absolute -top-1 -right-1 sm:-top-1.5 sm:-right-1.5 min-w-[14px] sm:min-w-[16px] h-[14px] sm:h-[16px] bg-red-500 rounded-full border border-[var(--card-bg)] shadow-[0_0_8px_rgba(239,68,68,0.4)] flex items-center justify-center text-[8px] sm:text-[9px] font-bold text-white px-0.5 sm:px-1">
-                                                {unreadNotifs > 99 ? '99+' : unreadNotifs}
-                                            </span>
-                                        )}
-                                    </div>
-                                    {active && (
-                                        <div className="absolute inset-0 bg-gradient-to-tr from-[var(--accent)] to-violet-500 rounded-full -z-10 shadow-[0_0_15px_rgba(var(--accent-rgb),0.5)]" />
-                                    )}
-                                </Link>
-                            );
-                        })}
-
-                        {/* Chat Icon (Right Group) - Now opens Modal */}
+            {/* BARRA INFERIOR: la original de Fourtty (3 + logo + 3), con cristal líquido,
+                indicador que se desliza con muelle y tamaño adaptado a cada pantalla */}
+            <div className="ft-dock">
+                <nav ref={bottomNavRef} aria-label="Navegación principal" className="ft-nav">
+                    <div className="ft-nav-group">
+                        <NavButton label="Inicio" active={activeTab === 'home'} onClick={() => go('/')}>
+                            <Home />
+                        </NavButton>
+                        <NavButton label="Fotos" active={activeTab === 'photos'} onClick={() => go('/profile/photos')}>
+                            <ImageIcon />
+                        </NavButton>
                         <button
-                            onClick={() => toggleModal('messages')}
-                            className="relative z-10 p-2 sm:p-2.5 md:p-3 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] active:text-[var(--text-main)] transition-all touch-manipulation"
+                            ref={plusRef}
+                            type="button"
+                            onClick={pickPhoto}
+                            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+                            className="ft-nav-plus"
+                            aria-label="Subir foto (mantén pulsado para más opciones)"
+                            title="Subir foto · mantén pulsado para más"
                         >
-                            <MessageSquare size={18} className="sm:w-5 sm:h-5" />
+                            <Plus strokeWidth={3} />
                         </button>
                     </div>
+
+                    <button type="button" onClick={() => go('/')} className="ft-nav-logo" aria-label="Fourtty, inicio">
+                        <span className="brand-font">fourtty</span>
+                        <i aria-hidden="true" />
+                    </button>
+
+                    <div className="ft-nav-group">
+                        <NavButton label="Avisos" active={activeTab === 'notifications'} onClick={() => togglePanel('notifications')}>
+                            <span className="relative inline-flex">
+                                <Bell />
+                                <LiquidBadge value={unreadNotifs} color="#FF453A" max={99} className="ft-nav-badge" />
+                            </span>
+                        </NavButton>
+                        <NavButton label="Perfil" active={activeTab === 'profile'} onClick={() => go('/profile')}>
+                            <User />
+                        </NavButton>
+                        <NavButton label="Mensajes" active={activeTab === 'messages'} onClick={() => togglePanel('messages')}>
+                            <MessageSquare />
+                        </NavButton>
+                    </div>
                 </nav>
-
-                {/* Dropdowns (Invitations & Notifications) */}
-                <AnimatePresence>
-                    {showInvitations && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                            transition={{ duration: 0.2 }}
-                            className="fixed bottom-[calc(80px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(100px+env(safe-area-inset-bottom,0px))] left-2 right-2 sm:left-4 sm:right-4 z-[60] flex justify-center"
-                        >
-                            <div className="glass p-0.5 sm:p-1 rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl ring-1 ring-[var(--border-color)] w-full max-w-[calc(100vw-16px)] sm:max-w-[400px] overflow-hidden">
-                                <div className="bg-[var(--card-bg)]/95 backdrop-blur-xl p-4 sm:p-6">
-                                    <div className="flex items-center justify-between mb-3 sm:mb-4">
-                                        <h3 className="text-lg sm:text-xl font-bold text-[var(--text-main)] flex items-center gap-2">
-                                            <UserPlus className="text-[var(--accent)]" size={20} />
-                                            <span className="text-base sm:text-xl">Invitaciones</span>
-                                        </h3>
-                                        <button
-                                            onClick={closeAllModals}
-                                            className="p-1.5 sm:p-2 hover:bg-[var(--border-soft)] active:bg-[var(--border-color)] rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all touch-manipulation"
-                                        >
-                                            <X size={18} className="sm:w-5 sm:h-5" />
-                                        </button>
-                                    </div>
-                                    <Invitations compact />
-                                </div>
-                            </div>
-                        </motion.div>
-                    )}
-
-                    {showNotifs && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                            transition={{ duration: 0.2 }}
-                            className="fixed bottom-[calc(80px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(100px+env(safe-area-inset-bottom,0px))] left-2 right-2 sm:left-4 sm:right-4 z-[60] flex justify-center"
-                        >
-                            <div className="glass p-0.5 sm:p-1 rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl ring-1 ring-[var(--border-color)] w-full max-w-[calc(100vw-16px)] sm:max-w-[400px] overflow-hidden">
-                                <div className="bg-[var(--card-bg)]/95 backdrop-blur-xl p-4 sm:p-6 flex flex-col max-h-[60vh] sm:max-h-[70vh]">
-                                    <div className="flex items-center justify-between mb-3 sm:mb-4">
-                                        <h3 className="text-lg sm:text-xl font-bold text-[var(--text-main)] flex items-center gap-2">
-                                            <Bell className="text-[var(--accent)]" size={20} />
-                                            <span className="text-base sm:text-xl">Notificaciones</span>
-                                        </h3>
-                                        <button
-                                            onClick={closeAllModals}
-                                            className="p-1.5 sm:p-2 hover:bg-[var(--border-soft)] active:bg-[var(--border-color)] rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all touch-manipulation"
-                                        >
-                                            <X size={18} className="sm:w-5 sm:h-5" />
-                                        </button>
-                                    </div>
-
-                                    <div className="overflow-y-auto pr-1 sm:pr-2 custom-scrollbar space-y-2 sm:space-y-3">
-                                        {notifications.length === 0 ? (
-                                            <div className="py-8 sm:py-10 text-center text-[var(--text-muted)] italic text-xs sm:text-sm">
-                                                No tienes notificaciones
-                                            </div>
-                                        ) : (
-                                            notifications.map((notif) => (
-                                                <div
-                                                    key={notif.id}
-                                                    onClick={() => handleNotificationClick(notif)}
-                                                    className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-[var(--border-color)] cursor-pointer transition-all hover:bg-[var(--border-soft)] active:bg-[var(--border-color)] group relative overflow-hidden touch-manipulation ${!notif.read ? 'bg-[var(--border-soft)]' : 'opacity-60'}`}
-                                                >
-                                                    {!notif.read && (
-                                                        <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-[var(--accent)] rounded-full m-2 sm:m-3 shadow-[0_0_8px_rgba(var(--accent-rgb),0.6)]" />
-                                                    )}
-                                                    <div className="flex gap-2 sm:gap-3">
-                                                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--border-soft)] flex items-center justify-center shrink-0 border border-[var(--border-color)] text-[var(--accent)]">
-                                                            {['comment_photo', 'comment_post'].includes(notif.type) && <MessageSquare size={16} className="sm:w-[18px] sm:h-[18px]" />}
-                                                            {['tag_photo', 'tag_post'].includes(notif.type) && <Tag size={16} className="sm:w-[18px] sm:h-[18px]" />}
-                                                            {['photo_post', 'video_post', 'status_post'].includes(notif.type) && <Bell size={16} className="sm:w-[18px] sm:h-[18px]" />}
-                                                            {notif.type === 'message' && <Mail size={16} className="sm:w-[18px] sm:h-[18px]" />}
-                                                            {['friendship', 'friendship_accepted'].includes(notif.type) && <UserPlus size={16} className="sm:w-[18px] sm:h-[18px]" />}
-                                                        </div>
-                                                        <div className="flex-1 min-w-0">
-                                                            <p className="text-xs sm:text-[13px] text-[var(--text-main)] leading-tight group-hover:text-[var(--accent)] transition-colors">
-                                                                {notif.content}
-                                                            </p>
-                                                            <p className="text-[9px] sm:text-[10px] text-[var(--text-muted)] font-bold uppercase mt-0.5 sm:mt-1 tracking-widest">
-                                                                {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))
-                                        )}
-                                    </div>
-
-                                    {notifications.length > 0 && (
-                                        <button
-                                            onClick={async () => {
-                                                await api.put('/notifications/read-all');
-                                                setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-                                                setUnreadNotifs(0);
-                                            }}
-                                            className="mt-3 sm:mt-4 py-2 text-[10px] sm:text-[11px] font-black text-[var(--text-muted)] hover:text-[var(--accent)] active:text-[var(--accent)] uppercase tracking-widest transition-colors touch-manipulation"
-                                        >
-                                            Marcar todas como leídas
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        </motion.div>
-                    )}
-
-                    {showMessagesModal && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                            transition={{ duration: 0.2 }}
-                            className="fixed bottom-[calc(80px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(100px+env(safe-area-inset-bottom,0px))] left-2 right-2 sm:left-4 sm:right-4 z-[60] flex justify-center"
-                        >
-                            <div className="glass p-0.5 sm:p-1 rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl ring-1 ring-[var(--border-color)] w-full max-w-[calc(100vw-16px)] sm:max-w-[500px] overflow-hidden">
-                                <div className="bg-[var(--card-bg)]/95 backdrop-blur-xl p-3 sm:p-4 md:p-6 flex flex-col max-h-[60vh] sm:max-h-[70vh]">
-                                    <div className="flex items-center justify-between mb-3 sm:mb-4">
-                                        <h3 className="text-base sm:text-lg md:text-xl font-bold text-[var(--text-main)] flex items-center gap-2">
-                                            <Mail className="text-[var(--accent)]" size={20} />
-                                            <span className="text-base sm:text-lg md:text-xl">Mensajes</span>
-                                        </h3>
-                                        <button
-                                            onClick={closeAllModals}
-                                            className="p-1.5 sm:p-2 hover:bg-[var(--border-soft)] active:bg-[var(--border-color)] rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all touch-manipulation"
-                                        >
-                                            <X size={18} className="sm:w-5 sm:h-5" />
-                                        </button>
-                                    </div>
-                                    <div className="overflow-y-auto custom-scrollbar pr-1 sm:pr-2">
-                                        <Inbox />
-                                    </div>
-                                </div>
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
             </div>
+
+            {/* Paneles: hojas de cristal en el móvil, tarjetas flotantes en escritorio */}
+            {isMobile ? (
+                <>
+                    <LiquidSheet open={panel === 'notifications'} onClose={closeAllModals} title="Notificaciones" detents={[0.6, 0.92]} glass={sheetGlass}>
+                        <div className="flex flex-col px-3 pb-6 max-h-[80vh]">{notificationsBody}</div>
+                    </LiquidSheet>
+                    <LiquidSheet open={panel === 'invitations'} onClose={closeAllModals} title="Invitaciones" detents={[0.6, 0.92]} glass={sheetGlass}>
+                        <div className="px-3 pb-6"><Invitations compact /></div>
+                    </LiquidSheet>
+                    <LiquidSheet open={panel === 'messages'} onClose={closeAllModals} title="Mensajes" detents={[0.6, 0.92]} glass={sheetGlass}>
+                        <div className="px-2 pb-6" onClick={(e) => { if ((e.target as HTMLElement).closest('[data-open-chat]')) closeAllModals(); }}>
+                            <Inbox />
+                        </div>
+                    </LiquidSheet>
+                </>
+            ) : (
+                <AnimatePresence>
+                    {panel === 'invitations' && desktopPanel('Invitaciones', <UserPlus className="text-[var(--accent)]" size={20} />, <Invitations compact />, 'max-w-[400px]')}
+                    {panel === 'notifications' && desktopPanel('Notificaciones', <Bell className="text-[var(--accent)]" size={20} />, notificationsBody, 'max-w-[400px]')}
+                    {panel === 'messages' && desktopPanel('Mensajes', <Mail className="text-[var(--accent)]" size={20} />,
+                        <div className="overflow-y-auto custom-scrollbar pr-2" onClick={(e) => { if ((e.target as HTMLElement).closest('[data-open-chat]')) closeAllModals(); }}>
+                            <Inbox />
+                        </div>, 'max-w-[500px]')}
+                </AnimatePresence>
+            )}
 
             <AnimatePresence>
                 {showUploadModal && selectedFile && (

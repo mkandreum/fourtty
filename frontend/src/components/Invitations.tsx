@@ -49,7 +49,7 @@ const Invitations: React.FC<InvitationsProps> = ({ compact = false }) => {
     };
 
     return (
-        <div className={`${compact ? 'p-0' : 'mb-6 p-4 md:p-6'} border border-white/10 rounded-2xl transition-colors duration-200`}>
+        <div className={`${compact ? 'p-0' : 'mb-6 p-4 md:p-6'} border border-[var(--border-color)] rounded-2xl transition-colors duration-200`}>
             <div
                 className={`flex items-center justify-between ${window.innerWidth < 768 ? 'cursor-pointer' : 'md:cursor-default'}`}
                 onClick={() => { if (window.innerWidth < 768) setIsInvitesExpanded(!isInvitesExpanded); }}
@@ -75,7 +75,7 @@ const Invitations: React.FC<InvitationsProps> = ({ compact = false }) => {
                     <input
                         type="email"
                         placeholder="Email de tu amigo..."
-                        className="flex-1 p-3 text-sm border border-white/10 rounded-xl bg-white/5 text-white outline-none focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/20 transition-all"
+                        className="flex-1 p-3 text-sm border border-[var(--border-color)] rounded-xl bg-[var(--border-soft)] text-white outline-none focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/20 transition-all"
                         value={inviteEmail}
                         onChange={(e) => setInviteEmail(e.target.value)}
                     />
@@ -91,7 +91,7 @@ const Invitations: React.FC<InvitationsProps> = ({ compact = false }) => {
                 {myInvitations.length > 0 && (
                     <div className="mt-4 flex gap-2 overflow-x-auto no-scrollbar pb-1">
                         {myInvitations.slice(0, compact ? 3 : 6).map(inv => (
-                            <div key={inv.id} className="shrink-0 bg-white/5 border border-white/10 px-3 py-1 rounded-lg text-[11px] flex items-center gap-2 transition-colors duration-200">
+                            <div key={inv.id} className="shrink-0 bg-[var(--border-soft)] border border-[var(--border-color)] px-3 py-1 rounded-lg text-[11px] flex items-center gap-2 transition-colors duration-200">
                                 <span className={`font-mono font-bold ${inv.used ? 'text-gray-500 line-through' : 'text-[var(--accent)]'}`}>
                                     {inv.code}
                                 </span>

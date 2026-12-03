@@ -4,6 +4,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { usePhotoModal } from '../contexts/PhotoModalContext';
 import { openChatWith } from './ChatBar';
+import { LiquidSegmented } from './LiquidUI';
+import { ACCENT, contentFor, glassFor } from '../liquid';
+import { useTheme } from '../contexts/ThemeContext';
+
+const PRIVACY_VALUES = ['public', 'friends', 'private'];
 import api, { apiError } from '../api';
 import { openPostPhoto } from '../utils/openPostPhoto';
 import { User, Post } from '../types';
@@ -13,6 +18,7 @@ import Cropper from 'react-easy-crop';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const Profile: React.FC = () => {
+   const { theme } = useTheme();
    const { user, updateUser, logout } = useAuth();
    const { showToast } = useToast();
    const { id } = useParams<{ id: string }>();
@@ -498,7 +504,8 @@ const Profile: React.FC = () => {
 
          <div className="flex flex-col md:flex-row gap-4 sm:gap-6 md:gap-8 items-start">
             <div className="w-full md:w-[240px] lg:w-[280px] md:shrink-0 flex flex-col gap-4 sm:gap-5 md:gap-6">
-               <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] p-2 sm:p-2.5 md:p-3 shadow-2xl transition-all duration-300 group relative ring-1 ring-black/5 dark:ring-white/5">
+               {/* En el móvil la foto no ocupa toda la pantalla */}
+               <div className="w-full max-w-[220px] sm:max-w-[260px] mx-auto md:max-w-none bg-[var(--card-bg)] border border-[var(--border-color)] rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] p-2 sm:p-2.5 md:p-3 shadow-2xl transition-all duration-300 group relative ring-1 ring-black/5 dark:ring-[var(--border-soft)]">
                   <div className="aspect-square rounded-[1.3rem] sm:rounded-[1.7rem] md:rounded-[2rem] overflow-hidden border border-[var(--border-soft)] shadow-inner">
                      <img
                         src={getAvatarUrl(profileUser.avatar)}
@@ -540,7 +547,7 @@ const Profile: React.FC = () => {
                         />
                      </div>
                      <div>
-                        <label className="block font-bold text-[#666] mb-1 text-[10px] sm:text-[11px]">Apellidos</label>
+                        <label className="block font-bold text-[var(--text-muted)] mb-1 text-[10px] sm:text-[11px]">Apellidos</label>
                         <input
                            type="text"
                            className="w-full bg-[var(--input-bg)] text-[var(--input-text)] border border-[var(--border-color)] rounded-lg sm:rounded-xl p-1.5 focus:border-[var(--accent)] outline-none transition-colors text-[12px] sm:text-[13px] touch-manipulation"
@@ -569,7 +576,7 @@ const Profile: React.FC = () => {
                      </div>
                      <div className="flex gap-2">
                         <div className="flex-1">
-                           <label className="block font-bold text-[#666] mb-1">Sexo</label>
+                           <label className="block font-bold text-[var(--text-muted)] mb-1">Sexo</label>
                            <select
                               className="w-full border border-[#ccc] rounded-xl p-1"
                               value={editData.gender || ''}
@@ -581,7 +588,7 @@ const Profile: React.FC = () => {
                            </select>
                         </div>
                         <div className="w-16">
-                           <label className="block font-bold text-[#666] mb-1">Edad</label>
+                           <label className="block font-bold text-[var(--text-muted)] mb-1">Edad</label>
                            <input
                               type="number"
                               className="w-full border border-[#ccc] rounded-xl p-1"
@@ -591,7 +598,7 @@ const Profile: React.FC = () => {
                         </div>
                      </div>
                      <div>
-                        <label className="block font-bold text-[#666] mb-1">Situación sentimental</label>
+                        <label className="block font-bold text-[var(--text-muted)] mb-1">Situación sentimental</label>
                         <input
                            type="text"
                            className="w-full border border-[#ccc] rounded-xl p-1"
@@ -601,7 +608,7 @@ const Profile: React.FC = () => {
                         />
                      </div>
                      <div>
-                        <label className="block font-bold text-[#666] mb-1">Localidad</label>
+                        <label className="block font-bold text-[var(--text-muted)] mb-1">Localidad</label>
                         <input
                            type="text"
                            className="w-full border border-[#ccc] rounded-xl p-1"
@@ -610,16 +617,17 @@ const Profile: React.FC = () => {
                         />
                      </div>
                      <div>
-                        <label className="block font-bold text-[#666] mb-1">Privacidad del perfil</label>
-                        <select
-                           className="w-full border border-[var(--border-color)] rounded-xl p-1 bg-[var(--input-bg)] text-[var(--input-text)] outline-none"
-                           value={editData.privacy || 'public'}
-                           onChange={(e) => setEditData({ ...editData, privacy: e.target.value })}
-                        >
-                           <option value="public">Público (Todo el mundo)</option>
-                           <option value="friends">Solo amigos</option>
-                           <option value="private">Privado (Solo yo)</option>
-                        </select>
+                        <label className="block font-bold text-[var(--text-muted)] mb-1">Privacidad del perfil</label>
+                        <LiquidSegmented
+                           items={['Público', 'Amigos', 'Privado']}
+                           selected={Math.max(0, PRIVACY_VALUES.indexOf(editData.privacy || 'public'))}
+                           onSelect={(i) => setEditData({ ...editData, privacy: PRIVACY_VALUES[i] })}
+                           accent={ACCENT[theme]}
+                           onAccent="#ffffff"
+                           content={contentFor(theme)}
+                           height={34}
+                           glass={glassFor(theme)}
+                        />
                         <p className="text-[9px] text-gray-400 mt-1 italic">
                            Controla quién puede ver tus fotos y muro.
                         </p>
@@ -765,7 +773,7 @@ const Profile: React.FC = () => {
                               >
                                  <Camera size={14} /> {postImage ? 'Imagen lista' : 'Adjuntar foto'}
                                  {postImage && (
-                                    <span className="text-[10px] text-white/30 ml-2">({(postImage.size / 1024).toFixed(0)} KB)</span>
+                                    <span className="text-[10px] text-[var(--text-muted)]/70 ml-2">({(postImage.size / 1024).toFixed(0)} KB)</span>
                                  )}
                               </button>
                            </div>
@@ -890,14 +898,14 @@ const Profile: React.FC = () => {
                                              <ThumbsUp size={16} />
                                              <span>Mola</span>
                                              {post._count && post._count.likes > 0 && (
-                                                <span className="bg-white/5 px-2 py-0.5 rounded-full text-[10px] ml-1">{post._count.likes}</span>
+                                                <span className="bg-[var(--border-soft)] px-2 py-0.5 rounded-full text-[10px] ml-1">{post._count.likes}</span>
                                              )}
                                           </button>
                                           <button className="flex items-center gap-2 text-[11px] font-black text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all uppercase tracking-widest">
                                              <MessageCircle size={16} />
                                              <span>Comentar</span>
                                              {post._count && post._count.comments > 0 && (
-                                                <span className="bg-white/5 px-2 py-0.5 rounded-full text-[10px] ml-1">{post._count.comments}</span>
+                                                <span className="bg-[var(--border-soft)] px-2 py-0.5 rounded-full text-[10px] ml-1">{post._count.comments}</span>
                                              )}
                                           </button>
                                        </div>

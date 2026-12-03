@@ -105,7 +105,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({ postId, photoId, initia
                     </span>
                 );
             }
-            return <span key={i} className="text-white/80">{part}</span>;
+            return <span key={i} className="text-[var(--text-main)]">{part}</span>;
         });
     };
 
@@ -125,7 +125,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({ postId, photoId, initia
                         onClick={handleToggleComments}
                     >
                         <MessageSquare size={12} className="text-[var(--accent)]" />
-                        <span className="text-white font-black uppercase tracking-widest group-hover:text-[var(--accent)]">
+                        <span className="text-[var(--text-main)] font-black uppercase tracking-widest group-hover:text-[var(--accent)]">
                             {commentCount} comentarios
                         </span>
                     </button>
@@ -135,7 +135,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({ postId, photoId, initia
                     className="flex items-center gap-1.5 opacity-60 hover:opacity-100 transition-opacity group"
                     onClick={() => setIsExpanded(true)}
                 >
-                    <div className="text-white font-black uppercase tracking-widest group-hover:text-[var(--accent)] flex items-center gap-1.5">
+                    <div className="text-[var(--text-main)] font-black uppercase tracking-widest group-hover:text-[var(--accent)] flex items-center gap-1.5">
                         <Send size={12} className="text-[var(--accent)]" />
                         Comentar
                     </div>

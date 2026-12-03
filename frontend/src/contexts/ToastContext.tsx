@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { showIsland } from '../components/LiquidUI';
+import { icons, ACCENT, RED } from '../liquid';
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -20,6 +22,12 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const [toasts, setToasts] = useState<Toast[]>([]);
 
     const showToast = useCallback((message: string, type: ToastType = 'info') => {
+        // Con la librería de cristal cargada, los avisos salen en la isla
+        const title = type === 'success' ? '¡Hecho!' : type === 'error' ? 'Vaya…' : 'Fourtty';
+        const icon = type === 'error' ? icons.alert : type === 'success' ? icons.check : icons.info;
+        const accent = type === 'error' ? RED : type === 'success' ? '#4ade80' : ACCENT.dark;
+        if (showIsland({ title, text: message, icon, accent })) return;
+
         const id = Date.now();
         setToasts(prev => [...prev, { id, message, type }]);
 

@@ -87,7 +87,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 // Global Rate Limiting
 const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 500, // Increased from 100 to allow more headroom
+    max: 2000, // ~10 peticiones por página: 500 se quedaba corto con varios usuarios tras la misma IP
     message: { error: 'Demasiadas peticiones, por favor inténtalo más tarde.' }
 });
 app.use('/api', globalLimiter);

@@ -23,19 +23,27 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const initAuth = async () => {
             const storedToken = localStorage.getItem('token');
             if (storedToken) {
-                try {
-                    // Verify token and get user data
-                    const response = await api.get('/auth/me');
-                    setUser(response.data.user);
-                    // El servidor devuelve un token renovado: la sesión se alarga al usar la app
-                    const freshToken = response.data.token || storedToken;
-                    localStorage.setItem('token', freshToken);
-                    setToken(freshToken);
-                } catch (error) {
-                    console.error('Failed to restore session:', error);
-                    localStorage.removeItem('token');
-                    setToken(null);
-                    setUser(null);
+                // Hasta 3 intentos: un fallo de red o un 429 no debe mandar al login
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    try {
+                        const response = await api.get('/auth/me');
+                        setUser(response.data.user);
+                        // El servidor devuelve un token renovado: la sesión se alarga al usar la app
+                        const freshToken = response.data.token || storedToken;
+                        localStorage.setItem('token', freshToken);
+                        setToken(freshToken);
+                        break;
+                    } catch (error: any) {
+                        console.error('Failed to restore session:', error);
+                        // Solo un 401 significa sesión caducada (antes cualquier fallo echaba al usuario)
+                        if (error?.response?.status === 401) {
+                            localStorage.removeItem('token');
+                            setToken(null);
+                            setUser(null);
+                            break;
+                        }
+                        await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+                    }
                 }
             }
             setIsLoading(false);
