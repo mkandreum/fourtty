@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { Mail, MessageCircle, User } from 'lucide-react';
+import { openChatWith } from './ChatBar';
 
 const Inbox: React.FC = () => {
     const { user } = useAuth();
-    const navigate = useNavigate();
     const [conversations, setConversations] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -49,12 +48,12 @@ const Inbox: React.FC = () => {
             ) : (
                 <div className="flex flex-col">
                     {conversations.map((conv) => {
-                        const otherUser = conv.otherUser;
+                        const otherUser = conv.otherUser || conv.user;
                         const lastMsg = conv.lastMessage;
                         return (
                             <div
                                 key={otherUser.id}
-                                onClick={() => navigate(`/profile/${otherUser.id}`)} // For now, chat is on profile or ChatBar
+                                onClick={() => openChatWith(otherUser)}
                                 className="flex items-center gap-4 p-4 border-b border-[var(--border-soft)] hover:bg-[var(--border-soft)] cursor-pointer transition-colors"
                             >
                                 <img

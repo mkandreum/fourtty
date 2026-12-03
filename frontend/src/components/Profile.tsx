@@ -3,7 +3,9 @@ import { Mail, Edit3, User as UserIcon, MapPin, Briefcase, Heart, Camera, Flag, 
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { usePhotoModal } from '../contexts/PhotoModalContext';
-import api from '../api';
+import { openChatWith } from './ChatBar';
+import api, { apiError } from '../api';
+import { openPostPhoto } from '../utils/openPostPhoto';
 import { User, Post } from '../types';
 import CommentSection from './CommentSection';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -116,8 +118,9 @@ const Profile: React.FC = () => {
       if (!profileUser) return;
       try {
          const response = await api.put(`/users/${profileUser.id}`, editData);
-         updateUser(response.data.user);
-         setProfileUser(response.data.user);
+         // La respuesta no trae los contadores: se mezcla para no perderlos
+         updateUser({ ...user!, ...response.data.user });
+         setProfileUser((prev: any) => (prev ? { ...prev, ...response.data.user } : response.data.user));
          setIsEditing(false);
          showToast("Cambios guardados correctamente", "success");
       } catch (error) {
@@ -153,7 +156,7 @@ const Profile: React.FC = () => {
          showToast('Publicado con éxito', 'success');
       } catch (error) {
          console.error("Error posting to wall:", error);
-         showToast("Error al publicar", "error");
+         showToast(apiError(error, "Error al publicar"), "error");
       }
    };
 
@@ -295,13 +298,15 @@ const Profile: React.FC = () => {
             headers: { 'Content-Type': undefined }
          });
 
-         updateUser(response.data.user);
-         setProfileUser(response.data.user);
+         // La respuesta solo trae id/nombre/avatar: se mezcla para no perder el resto de datos
+         const newAvatar = response.data.user.avatar;
+         updateUser({ ...user!, avatar: newAvatar });
+         setProfileUser((prev: any) => (prev ? { ...prev, avatar: newAvatar } : prev));
          setImageToCrop(null);
          showToast("Imagen de portada actualizada", "success");
       } catch (error) {
          console.error("Error uploading avatar:", error);
-         showToast("Error al subir la foto", "error");
+         showToast(apiError(error, "Error al subir la foto"), "error");
       } finally {
          setIsUploading(false);
       }
@@ -355,7 +360,9 @@ const Profile: React.FC = () => {
          case 'accepted':
             return (
                <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                  <button className="flex items-center gap-1 sm:gap-1.5 bg-[var(--border-soft)] border border-[var(--border-color)] px-2 sm:px-2.5 md:px-3 py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-[11px] md:text-[12px] text-[var(--text-main)] hover:bg-[var(--accent)]/10 active:bg-[var(--accent)]/20 transition-all shadow-sm touch-manipulation">
+                  <button
+                     onClick={() => profileUser && openChatWith(profileUser)}
+                     className="flex items-center gap-1 sm:gap-1.5 bg-[var(--border-soft)] border border-[var(--border-color)] px-2 sm:px-2.5 md:px-3 py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-[11px] md:text-[12px] text-[var(--text-main)] hover:bg-[var(--accent)]/10 active:bg-[var(--accent)]/20 transition-all shadow-sm touch-manipulation">
                      <Mail size={12} className="sm:w-[14px] sm:h-[14px]" /> <span className="hidden sm:inline">Enviar </span>mensaje
                   </button>
                   <button className="flex items-center gap-1 sm:gap-1.5 bg-[var(--accent)]/10 border border-[var(--accent)]/20 px-2 sm:px-2.5 md:px-3 py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-[11px] md:text-[12px] text-[var(--accent)] font-bold transition-all cursor-default">
@@ -869,16 +876,7 @@ const Profile: React.FC = () => {
                                              src={post.image.startsWith('http') || post.image.startsWith('data:') ? post.image : `${import.meta.env.VITE_API_URL?.replace('/api', '')}${post.image.startsWith('/') ? '' : '/'}${post.image}`}
                                              className="w-full h-auto max-h-[600px] object-contain rounded-[1.8rem] cursor-pointer hover:scale-[1.01] transition-transform duration-700"
                                              onClick={() => {
-                                                const photoObj = {
-                                                   id: post.id,
-                                                   url: post.image!,
-                                                   userId: post.userId,
-                                                   createdAt: post.createdAt,
-                                                   user: post.user,
-                                                   _count: post._count,
-                                                   photoTags: []
-                                                } as any;
-                                                openPhoto(photoObj, [photoObj]);
+                                                openPostPhoto(post, post.image!, openPhoto);
                                              }}
                                              alt="Post"
                                           />

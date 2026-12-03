@@ -111,11 +111,15 @@ const Navbar: React.FC = () => {
 
         try {
             if (['comment_photo', 'tag_photo'].includes(notif.type)) {
-                navigate(`/profile/photos/${notif.relatedUserId || ''}`);
+                // La galería es la del dueño de la foto (antes se abría la de quien comentaba)
+                const photoRes = await api.get(`/photos/${notif.relatedId}`);
+                navigate(`/profile/photos/${photoRes.data.photo.userId}`);
             } else if (['comment_post', 'tag_post', 'status_post', 'video_post', 'photo_post'].includes(notif.type)) {
                 navigate('/');
             } else if (notif.type === 'message') {
                 navigate('/messages');
+            } else if (notif.type === 'friendship_accepted' && notif.relatedUserId) {
+                navigate(`/profile/${notif.relatedUserId}`);
             } else if (notif.type === 'friendship') {
                 navigate('/people');
             } else {
@@ -197,7 +201,7 @@ const Navbar: React.FC = () => {
                                     to={item.path}
                                     className={`relative z-10 p-2 sm:p-2.5 md:p-3 rounded-full transition-all duration-300 flex items-center justify-center touch-manipulation ${active ? 'text-white' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] active:text-[var(--text-main)]'}`}
                                 >
-                                    {React.cloneElement(item.icon as React.ReactElement, { size: 18, className: 'sm:w-5 sm:h-5' })}
+                                    {React.cloneElement(item.icon as React.ReactElement<{ size?: number; className?: string }>, { size: 18, className: 'sm:w-5 sm:h-5' })}
                                     {active && (
                                         <div className="absolute inset-0 bg-gradient-to-tr from-[var(--accent)] to-violet-500 rounded-full -z-10 shadow-[0_0_15px_rgba(var(--accent-rgb),0.5)]" />
                                     )}
@@ -253,7 +257,7 @@ const Navbar: React.FC = () => {
                                     className={`relative z-10 p-2 sm:p-2.5 md:p-3 rounded-full transition-all duration-300 flex items-center justify-center touch-manipulation ${active ? 'text-white' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] active:text-[var(--text-main)]'}`}
                                 >
                                     <div className="relative">
-                                        {React.cloneElement(item.icon as React.ReactElement, { size: 18, className: 'sm:w-5 sm:h-5' })}
+                                        {React.cloneElement(item.icon as React.ReactElement<{ size?: number; className?: string }>, { size: 18, className: 'sm:w-5 sm:h-5' })}
                                         {item.path === '#' && unreadNotifs > 0 && (
                                             <span className="absolute -top-1 -right-1 sm:-top-1.5 sm:-right-1.5 min-w-[14px] sm:min-w-[16px] h-[14px] sm:h-[16px] bg-red-500 rounded-full border border-[var(--card-bg)] shadow-[0_0_8px_rgba(239,68,68,0.4)] flex items-center justify-center text-[8px] sm:text-[9px] font-bold text-white px-0.5 sm:px-1">
                                                 {unreadNotifs > 99 ? '99+' : unreadNotifs}
@@ -351,7 +355,7 @@ const Navbar: React.FC = () => {
                                                             {['tag_photo', 'tag_post'].includes(notif.type) && <Tag size={16} className="sm:w-[18px] sm:h-[18px]" />}
                                                             {['photo_post', 'video_post', 'status_post'].includes(notif.type) && <Bell size={16} className="sm:w-[18px] sm:h-[18px]" />}
                                                             {notif.type === 'message' && <Mail size={16} className="sm:w-[18px] sm:h-[18px]" />}
-                                                            {notif.type === 'friendship' && <UserPlus size={16} className="sm:w-[18px] sm:h-[18px]" />}
+                                                            {['friendship', 'friendship_accepted'].includes(notif.type) && <UserPlus size={16} className="sm:w-[18px] sm:h-[18px]" />}
                                                         </div>
                                                         <div className="flex-1 min-w-0">
                                                             <p className="text-xs sm:text-[13px] text-[var(--text-main)] leading-tight group-hover:text-[var(--accent)] transition-colors">

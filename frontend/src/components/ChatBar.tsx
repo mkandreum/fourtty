@@ -6,21 +6,25 @@ import { useSocket } from '../contexts/SocketContext';
 import { User } from '../types';
 import api from '../api';
 
-const ChatWindow = ({
+export const ChatWindow = ({
    friend,
    onClose,
    currentUser,
-   bottomOffset
+   bottomOffset,
+   isOnline = false
 }: {
    friend: User,
    onClose: () => void,
    currentUser: User,
-   bottomOffset: number
+   bottomOffset: number,
+   isOnline?: boolean
 }) => {
    const { socket } = useSocket();
    const [messages, setMessages] = useState<any[]>([]);
    const [inputText, setInputText] = useState('');
    const [isFriendTyping, setIsFriendTyping] = useState(false);
+   const [sendError, setSendError] = useState<string | null>(null);
+   const [isSending, setIsSending] = useState(false);
    const scrollRef = React.useRef<HTMLDivElement>(null);
 
    // Remove the internal viewport effect and bottomOffset state from here
@@ -32,7 +36,8 @@ const ChatWindow = ({
 
       const handleNewMessage = (message: any) => {
          if (message.senderId === friend.id || message.receiverId === friend.id) {
-            setMessages(prev => [...prev, message]);
+            // Evitar duplicados (el mensaje puede llegar por el ack y por message_sent)
+            setMessages(prev => (prev.some(m => m.id === message.id) ? prev : [...prev, message]));
             // If message is from friend, mark as read immediately since chat is open
             if (message.senderId === friend.id) {
                socket.emit('mark_messages_read', { senderId: friend.id });
@@ -91,24 +96,42 @@ const ChatWindow = ({
 
    const handleSend = async (e?: React.FormEvent) => {
       e?.preventDefault();
-      if (!inputText.trim() || !socket) return;
+      const text = inputText.trim();
+      if (!text || isSending) return;
 
-      socket.emit('send_message', {
-         senderId: currentUser.id,
-         recipientId: friend.id,
-         content: inputText
-      });
-      setInputText('');
-      socket.emit('stop_typing', { recipientId: friend.id, senderId: currentUser.id });
+      if (!socket || !socket.connected) {
+         setSendError('Sin conexión. Inténtalo de nuevo en unos segundos.');
+         return;
+      }
+
+      setIsSending(true);
+      setSendError(null);
+      // El servidor confirma si el mensaje se ha guardado; si no, el texto se conserva
+      socket.timeout(8000).emit(
+         'send_message',
+         { recipientId: friend.id, content: text },
+         (err: Error | null, res?: { ok: boolean; error?: string; message?: any }) => {
+            setIsSending(false);
+            if (err || !res?.ok) {
+               setSendError(res?.error || 'No se pudo enviar el mensaje');
+               return;
+            }
+            setInputText(current => (current.trim() === text ? '' : current));
+            if (res.message) {
+               setMessages(prev => (prev.some(m => m.id === res.message.id) ? prev : [...prev, res.message]));
+            }
+         }
+      );
+      socket.emit('stop_typing', { recipientId: friend.id });
    };
 
    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       setInputText(e.target.value);
       if (socket) {
          if (e.target.value.length > 0) {
-            socket.emit('typing', { recipientId: friend.id, senderId: currentUser.id });
+            socket.emit('typing', { recipientId: friend.id });
          } else {
-            socket.emit('stop_typing', { recipientId: friend.id, senderId: currentUser.id });
+            socket.emit('stop_typing', { recipientId: friend.id });
          }
       }
    };
@@ -124,7 +147,7 @@ const ChatWindow = ({
             onClick={onClose}
          >
             <div className="flex items-center gap-2 font-bold text-[13px]">
-               <div className="w-2.5 h-2.5 rounded-full bg-[var(--accent)] border border-white shadow-[0_0_4px_rgba(89,178,0,0.5)]"></div>
+               <div className={`w-2.5 h-2.5 rounded-full border border-white ${isOnline ? 'bg-[var(--accent)] shadow-[0_0_4px_rgba(89,178,0,0.5)]' : 'bg-gray-400'}`}></div>
                {friend.name}
             </div>
             <div className="flex gap-2.5">
@@ -180,6 +203,9 @@ const ChatWindow = ({
 
          {/* Input area */}
          <div className="p-2 border-t border-[var(--border-soft)] bg-[var(--bg-color)] transition-colors duration-200">
+            {sendError && (
+               <div className="text-[10px] text-red-500 mb-1 px-1" role="alert">{sendError}</div>
+            )}
             <form onSubmit={handleSend} className="flex gap-2 items-center">
                <div className="relative flex-1">
                   <input
@@ -187,13 +213,14 @@ const ChatWindow = ({
                      className="w-full bg-[var(--input-bg)] text-[var(--input-text)] border border-[var(--border-color)] rounded-full py-1.5 px-3 text-[12px] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/30 transition-[border-color,box-shadow]"
                      value={inputText}
                      onChange={handleInputChange}
-                     onBlur={() => socket?.emit('stop_typing', { recipientId: friend.id, senderId: currentUser.id })}
+                     onBlur={() => socket?.emit('stop_typing', { recipientId: friend.id })}
                      placeholder="Escribe un mensaje..."
                   />
                </div>
                <button
                   type="submit"
-                  disabled={!inputText.trim()}
+                  disabled={!inputText.trim() || isSending}
+                  aria-label="Enviar mensaje"
                   className={`p-1.5 rounded-full transition-[background-color,transform,opacity] flex items-center justify-center ${inputText.trim() ? 'bg-[var(--accent)] text-white hover:bg-[#004488] shadow-md' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
                >
                   <Send size={16} />
@@ -369,3 +396,58 @@ const ChatBar: React.FC = () => {
 };
 
 export default ChatBar;
+
+/** Abre la ventana de chat con un usuario desde cualquier parte (bandeja, perfil). */
+export const openChatWith = (user: User) =>
+   window.dispatchEvent(new CustomEvent<User>('fourtty:open-chat', { detail: user }));
+
+/**
+ * Ventana de chat flotante. La barra de chat antigua se quitó en favor de /messages,
+ * pero desde ahí no había forma de leer ni escribir: esto la vuelve a conectar.
+ */
+export const ChatHost: React.FC = () => {
+   const { user } = useAuth();
+   const { socket } = useSocket();
+   const [chatUser, setChatUser] = useState<User | null>(null);
+   const [onlineIds, setOnlineIds] = useState<number[]>([]);
+   const [keyboardOffset, setKeyboardOffset] = useState(0);
+
+   useEffect(() => {
+      const open = (e: Event) => setChatUser((e as CustomEvent<User>).detail);
+      window.addEventListener('fourtty:open-chat', open);
+      return () => window.removeEventListener('fourtty:open-chat', open);
+   }, []);
+
+   useEffect(() => {
+      if (!socket) return;
+      const onOnline = (ids: number[]) => setOnlineIds(ids);
+      socket.on('online_users', onOnline);
+      socket.emit('get_online_users');
+      return () => { socket.off('online_users', onOnline); };
+   }, [socket]);
+
+   // Con el teclado del móvil abierto, la ventana sube con él
+   useEffect(() => {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const update = () => setKeyboardOffset(Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)));
+      vv.addEventListener('resize', update);
+      vv.addEventListener('scroll', update);
+      return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); };
+   }, []);
+
+   if (!user || !chatUser) return null;
+
+   // Por encima de la barra inferior de navegación
+   const navHeight = window.innerWidth >= 640 ? 110 : 84;
+   return (
+      <ChatWindow
+         key={chatUser.id}
+         friend={chatUser}
+         currentUser={user}
+         onClose={() => setChatUser(null)}
+         bottomOffset={keyboardOffset > 0 ? keyboardOffset : navHeight}
+         isOnline={onlineIds.includes(chatUser.id)}
+      />
+   );
+};

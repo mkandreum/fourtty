@@ -6,10 +6,15 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useSocket } from '../contexts/SocketContext';
-import api from '../api';
+import api, { apiError } from '../api';
+import { openPostPhoto } from '../utils/openPostPhoto';
 import { Post } from '../types';
 import CommentSection from './CommentSection';
 import { usePhotoModal } from '../contexts/PhotoModalContext';
+
+// Solo las solicitudes llevan botones Aceptar/Rechazar (no los avisos de "ha aceptado",
+// que en notificaciones antiguas también tenían el tipo 'friendship')
+const isFriendRequest = (notif: any) => notif.type === 'friendship' && !/aceptado/i.test(notif.content || '');
 
 const Feed: React.FC = () => {
    const { user, updateUser } = useAuth();
@@ -181,7 +186,7 @@ const Feed: React.FC = () => {
          showToast("Publicado correctamente", "success");
       } catch (error) {
          console.error("Error updating status:", error);
-         showToast("Error al publicar", "error");
+         showToast(apiError(error, "Error al publicar"), "error");
       } finally {
          setIsSubmitting(false);
       }
@@ -269,11 +274,14 @@ const Feed: React.FC = () => {
 
       try {
          if (['comment_photo', 'tag_photo'].includes(notif.type)) {
-            const photoRes = await api.get(`/photos/user/${notif.userId}`);
+            // La foto puede ser de otra persona (p. ej. cuando te etiquetan):
+            // primero se averigua su dueño y luego se carga su galería.
+            const single = await api.get(`/photos/${notif.relatedId}`);
+            const ownerId = single.data.photo.userId;
+            const photoRes = await api.get(`/photos/user/${ownerId}`);
             const photos = photoRes.data.photos;
-            const targetPhoto = photos.find((p: any) => p.id === notif.relatedId);
-            if (targetPhoto) openPhoto(targetPhoto, photos);
-            else navigate(`/profile/${notif.userId}`);
+            const targetPhoto = photos.find((p: any) => p.id === notif.relatedId) || single.data.photo;
+            openPhoto(targetPhoto, photos);
          } else if (['comment_post', 'tag_post', 'status_post', 'video_post', 'photo_post'].includes(notif.type)) {
             if (location.pathname === '/') {
                window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -282,6 +290,8 @@ const Feed: React.FC = () => {
             }
          } else if (notif.type === 'message') {
             navigate('/messages');
+         } else if (notif.type === 'friendship_accepted' && notif.relatedUserId) {
+            navigate(`/profile/${notif.relatedUserId}`);
          }
       } catch (error) {
          console.error('Error handling notification click:', error);
@@ -451,7 +461,7 @@ const Feed: React.FC = () => {
                      <div
                         className="flex items-center gap-3 group cursor-pointer hover:bg-white/5 p-3 rounded-2xl transition-all border border-white/5 bg-white/5 shadow-lg backdrop-blur-md"
                         onClick={() => {
-                           if (notif.type === 'friendship') return;
+                           if (isFriendRequest(notif)) return;
                            handleNotificationClick(notif);
                         }}
                      >
@@ -460,7 +470,7 @@ const Feed: React.FC = () => {
                            {['tag_photo', 'tag_post'].includes(notif.type) && <Tag size={20} />}
                            {['photo_post', 'video_post', 'status_post'].includes(notif.type) && <Bell size={20} />}
                            {notif.type === 'message' && <Mail size={20} />}
-                           {notif.type === 'friendship' && <UserPlus size={20} />}
+                           {['friendship', 'friendship_accepted'].includes(notif.type) && <UserPlus size={20} />}
                         </div>
                         <div className="flex-1 min-w-0">
                            <p className="text-[13px] text-white/90 font-bold leading-tight truncate group-hover:text-[var(--accent)] transition-colors">
@@ -473,7 +483,7 @@ const Feed: React.FC = () => {
                         <div className="w-2 h-2 bg-[var(--accent)] rounded-full shadow-[0_0_8px_rgba(var(--accent-rgb),0.5)] shrink-0 neon-glow" />
                      </div>
 
-                     {notif.type === 'friendship' && (
+                     {isFriendRequest(notif) && (
                         <div className="ml-8 flex flex-col gap-2 mt-1 mb-2">
                            <div className="bg-white/5 border border-white/10 p-2 rounded-xl flex flex-col gap-2 shadow-sm backdrop-blur-sm">
                               <div className="flex gap-2">
@@ -597,16 +607,7 @@ const Feed: React.FC = () => {
                                     onClick={() => {
                                        if (post.image) {
                                           const photoUrl = post.image.startsWith('http') || post.image.startsWith('data:') ? post.image : `${import.meta.env.VITE_API_URL?.replace('/api', '')}${post.image.startsWith('/') ? '' : '/'}${post.image}`;
-                                          const photoObj = {
-                                             id: post.id,
-                                             url: photoUrl,
-                                             userId: post.userId,
-                                             createdAt: post.createdAt,
-                                             user: post.user,
-                                             _count: post._count,
-                                             photoTags: []
-                                          } as any;
-                                          openPhoto(photoObj, [photoObj]);
+                                          openPostPhoto(post, photoUrl, openPhoto);
                                        }
                                     }}
                                     alt="post attachment"
