@@ -5,32 +5,22 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/jpeg" href="/icon-192x192.jpeg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <meta http-equiv="Pragma" content="no-cache" />
-  <meta http-equiv="Expires" content="0" />
-  <meta name="theme-color" content="#6d28d9" />
+  <meta name="theme-color" content="#fbf7f8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="apple-touch-icon" href="/icon-192x192.jpeg" />
   <link rel="manifest" href="/manifest.json" />
   <title>Fourtty</title>
-  <style>
-    /* Custom font smoothing for that crisp Web 2.0 look */
-    body {
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      font-family: Arial, Helvetica, sans-serif;
-    }
-  </style>
   <link rel="stylesheet" href="/liquidbar/liquidbar.css" />
   <link rel="stylesheet" href="/liquidbar/liquidui.css" />
 </head>
 
-<body class="transition-colors duration-200">
+<body>
   <script>
     // Sync theme before React renders to prevent flash
     (function() {
-      var theme = localStorage.getItem('theme') || 'dark';
+      var theme = localStorage.getItem('theme') || 'light';
       document.documentElement.setAttribute('data-theme', theme);
     })();
   </script>

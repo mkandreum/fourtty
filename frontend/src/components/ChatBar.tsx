@@ -1,24 +1,34 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Settings, X, Minus, Send, Check, CheckCheck } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { ArrowLeft, SendHorizontal, Check, CheckCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 import { User } from '../types';
 import api from '../api';
+import { Avatar } from './ui';
 
+const dayLabel = (d: Date) => {
+   const today = new Date();
+   const y = new Date(); y.setDate(today.getDate() - 1);
+   if (d.toDateString() === today.toDateString()) return 'Hoy';
+   if (d.toDateString() === y.toDateString()) return 'Ayer';
+   return d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
+};
+
+/** Una conversación: ocupa todo su contenedor (panel derecho en escritorio, pantalla en el móvil). */
 export const ChatWindow = ({
    friend,
    onClose,
    currentUser,
-   bottomOffset,
-   isOnline = false
+   isOnline = false,
 }: {
    friend: User,
    onClose: () => void,
    currentUser: User,
-   bottomOffset: number,
-   isOnline?: boolean
+   isOnline?: boolean,
 }) => {
+   const navigate = useNavigate();
    const { socket } = useSocket();
    const [messages, setMessages] = useState<any[]>([]);
    const [inputText, setInputText] = useState('');
@@ -27,7 +37,6 @@ export const ChatWindow = ({
    const [isSending, setIsSending] = useState(false);
    const scrollRef = React.useRef<HTMLDivElement>(null);
 
-   // Remove the internal viewport effect and bottomOffset state from here
 
    useEffect(() => {
       fetchMessages();
@@ -137,93 +146,79 @@ export const ChatWindow = ({
    };
 
    return (
-      <div
-         className="fixed right-2 md:right-20 w-[calc(100%-16px)] md:w-[280px] bg-[var(--card-bg)] border border-[var(--border-color)] shadow-2xl rounded-t-2xl z-40 flex flex-col transition-[bottom,opacity] duration-300 ease-in-out"
-         style={{ bottom: `${bottomOffset}px` }}
-      >
-         {/* Header */}
-         <div
-            className="bg-[var(--accent)] text-white p-2.5 px-3 flex justify-between items-center rounded-t-2xl cursor-pointer"
-            onClick={onClose}
-         >
-            <div className="flex items-center gap-2 font-bold text-[13px]">
-               <div className={`w-2.5 h-2.5 rounded-full border border-white ${isOnline ? 'bg-[var(--accent)] shadow-[0_0_4px_rgba(89,178,0,0.5)]' : 'bg-gray-400'}`}></div>
-               {friend.name}
-            </div>
-            <div className="flex gap-2.5">
-               <Minus size={16} className="hover:opacity-75 transition-opacity" onClick={(e) => { e.stopPropagation(); onClose(); }} />
-               <X size={16} className="hover:opacity-75 transition-opacity" onClick={(e) => { e.stopPropagation(); onClose(); }} />
+      <div className="flex flex-col h-full min-h-0">
+         {/* Cabecera: con quién hablas */}
+         <div className="flex items-center gap-3 px-3 sm:px-5 h-[64px] border-b border-[var(--border)] shrink-0">
+            <button onClick={onClose} className="icon-btn lg:hidden -ml-1" aria-label="Volver a la lista"><ArrowLeft size={20} /></button>
+            <Avatar src={friend.avatar} name={friend.name} lastName={friend.lastName} size={40} online={isOnline} onClick={() => navigate(`/profile/${friend.id}`)} />
+            <div className="min-w-0 flex-1">
+               <button onClick={() => navigate(`/profile/${friend.id}`)} className="block text-[15px] font-semibold truncate hover:underline">{friend.name} {friend.lastName}</button>
+               <p className="meta">{isFriendTyping ? 'Escribiendo…' : isOnline ? 'Conectado' : 'Desconectado'}</p>
             </div>
          </div>
 
-         {/* Body */}
-         <div
-            className="h-[250px] overflow-y-auto p-3 bg-[var(--card-bg)] text-[12px] flex flex-col gap-3 transition-colors duration-200"
-            ref={scrollRef}
-         >
+         {/* Mensajes */}
+         <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 py-4 flex flex-col gap-1.5" aria-live="polite">
             {messages.length === 0 && !isFriendTyping && (
-               <div className="text-[#999] text-[10px] text-center mt-6 italic">No hay mensajes anteriores</div>
+               <div className="m-auto text-center max-w-[260px]">
+                  <Avatar src={friend.avatar} name={friend.name} lastName={friend.lastName} size={72} className="mx-auto" />
+                  <p className="text-[15px] font-semibold mt-3">{friend.name} {friend.lastName}</p>
+                  <p className="meta mt-1">Aún no habéis hablado. Escríbele lo primero.</p>
+               </div>
             )}
 
             {messages.map((msg, idx) => {
                const isMe = msg.senderId === currentUser.id;
+               const d = new Date(msg.createdAt);
+               const prev = messages[idx - 1];
+               const newDay = !prev || new Date(prev.createdAt).toDateString() !== d.toDateString();
+               const sameAsPrev = prev && prev.senderId === msg.senderId && !newDay;
                return (
-                  <div key={idx} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} group`}>
-                     <div className={`max-w-[85%] rounded-2xl p-2 px-3 shadow-sm ${isMe ? 'bg-[var(--accent)] text-white rounded-tr-none' : 'bg-[var(--bg-color)] text-[var(--text-main)] rounded-tl-none border border-[var(--border-soft)]'}`}>
-                        <div className="leading-relaxed break-words">{msg.content}</div>
-                        <div className={`flex items-center gap-1 mt-1 justify-end ${isMe ? 'text-white/70' : 'text-[#999]'}`}>
-                           <span className="text-[9px]">
-                              {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                           </span>
-                           {isMe && (
-                              <span className="flex items-center">
-                                 {msg.read ? (
-                                    <CheckCheck size={12} className="text-[#40ff40]" />
-                                 ) : (
-                                    <Check size={12} />
-                                 )}
-                              </span>
-                           )}
+                  <React.Fragment key={msg.id ?? idx}>
+                     {newDay && <p className="text-center meta my-3 first-letter:uppercase">{dayLabel(d)}</p>}
+                     <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} ${sameAsPrev ? '' : 'mt-1.5'}`}>
+                        <div className={`max-w-[78%] px-3.5 py-2 rounded-[20px] ${isMe ? 'bg-[var(--accent)] text-[var(--on-accent)] rounded-br-md' : 'bg-[var(--raised)] text-[var(--text)] rounded-bl-md'}`}>
+                           <p className="text-[15px] leading-snug whitespace-pre-line break-words">{msg.content}</p>
+                           <p className={`flex items-center justify-end gap-1 text-[11px] mt-0.5 ${isMe ? 'opacity-75' : 'text-[var(--muted)]'}`}>
+                              <span className="tabular">{d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</span>
+                              {isMe && (msg.read ? <CheckCheck size={14} aria-label="Leído" /> : <Check size={14} aria-label="Enviado" />)}
+                           </p>
                         </div>
                      </div>
-                  </div>
+                  </React.Fragment>
                );
             })}
+
             {isFriendTyping && (
-               <div className="flex items-start">
-                  <div className="bg-[var(--bg-color)] rounded-2xl rounded-tl-none p-2 px-3 flex gap-1 items-baseline transition-colors duration-200 border border-[var(--border-soft)]">
-                     <span className="text-[10px] text-[var(--accent)] italic font-bold">Escribiendo</span>
-                     <motion.span animate={{ opacity: [0, 1, 0] }} transition={{ repeat: Infinity, duration: 1.5 }}>.</motion.span>
-                     <motion.span animate={{ opacity: [0, 1, 0] }} transition={{ repeat: Infinity, duration: 1.5, delay: 0.3 }}>.</motion.span>
-                     <motion.span animate={{ opacity: [0, 1, 0] }} transition={{ repeat: Infinity, duration: 1.5, delay: 0.6 }}>.</motion.span>
+               <div className="flex justify-start mt-1.5">
+                  <div className="bg-[var(--raised)] rounded-[20px] rounded-bl-md px-4 py-3 flex gap-1" aria-label="Escribiendo">
+                     {[0, 0.2, 0.4].map(delay => (
+                        <motion.span key={delay} className="w-1.5 h-1.5 rounded-full bg-[var(--muted)]" animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1.2, delay }} />
+                     ))}
                   </div>
                </div>
             )}
          </div>
 
-         {/* Input area */}
-         <div className="p-2 border-t border-[var(--border-soft)] bg-[var(--bg-color)] transition-colors duration-200">
-            {sendError && (
-               <div className="text-[10px] text-red-500 mb-1 px-1" role="alert">{sendError}</div>
-            )}
-            <form onSubmit={handleSend} className="flex gap-2 items-center">
-               <div className="relative flex-1">
-                  <input
-                     type="text"
-                     className="w-full bg-[var(--input-bg)] text-[var(--input-text)] border border-[var(--border-color)] rounded-full py-1.5 px-3 text-[12px] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/30 transition-[border-color,box-shadow]"
-                     value={inputText}
-                     onChange={handleInputChange}
-                     onBlur={() => socket?.emit('stop_typing', { recipientId: friend.id })}
-                     placeholder="Escribe un mensaje..."
-                  />
-               </div>
-               <button
-                  type="submit"
-                  disabled={!inputText.trim() || isSending}
-                  aria-label="Enviar mensaje"
-                  className={`p-1.5 rounded-full transition-[background-color,transform,opacity] flex items-center justify-center ${inputText.trim() ? 'bg-[var(--accent)] text-white hover:bg-[#004488] shadow-md' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
-               >
-                  <Send size={16} />
+         {/* Escribir */}
+         <div className="px-3 sm:px-5 py-3 border-t border-[var(--border)] shrink-0">
+            {sendError && <p className="text-[13px] text-[var(--negative)] mb-2" role="alert">{sendError}</p>}
+            <form onSubmit={handleSend} className="flex items-center gap-2">
+               <label htmlFor="chat-input" className="sr-only">Mensaje para {friend.name}</label>
+               <input
+                  id="chat-input"
+                  type="text"
+                  className="field !rounded-full !bg-[var(--raised)] !border-transparent focus:!bg-[var(--surface)] focus:!border-[var(--accent)]"
+                  value={inputText}
+                  maxLength={2000}
+                  onChange={handleInputChange}
+                  onBlur={() => socket?.emit('stop_typing', { recipientId: friend.id })}
+                  placeholder={`Mensaje para ${friend.name}`}
+                  aria-label={`Mensaje para ${friend.name}`}
+                  autoComplete="off"
+               />
+               <button type="submit" disabled={!inputText.trim() || isSending} aria-label="Enviar mensaje" className="w-11 h-11 shrink-0 rounded-full bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center disabled:opacity-40 transition-[opacity,transform] active:scale-95">
+                  <SendHorizontal size={19} />
                </button>
             </form>
          </div>
@@ -231,223 +226,17 @@ export const ChatWindow = ({
    );
 };
 
-const ChatBar: React.FC = () => {
-   const { user } = useAuth();
-   const { socket } = useSocket();
-   const [isOpen, setIsOpen] = useState(false);
-   const [activeChatUser, setActiveChatUser] = useState<User | null>(null);
-   const [friends, setFriends] = useState<User[]>([]);
-   const [onlineUserIds, setOnlineUserIds] = useState<number[]>([]);
-   const [bottomOffset, setBottomOffset] = useState(0); // Base is 0 for the sticky bar
-   const chatListRef = useRef<HTMLDivElement>(null);
-   const chatTriggerRef = useRef<HTMLDivElement>(null);
-
-   // Unified Viewport Handler
-   useEffect(() => {
-      if (!window.visualViewport) return;
-
-      const handleViewportChange = () => {
-         const viewport = window.visualViewport!;
-         // More accurate offset calculation for modern browsers
-         const offset = window.innerHeight - (viewport.height + viewport.offsetTop);
-         setBottomOffset(Math.max(0, offset));
-      };
-
-      window.visualViewport.addEventListener('resize', handleViewportChange);
-      window.visualViewport.addEventListener('scroll', handleViewportChange);
-
-      return () => {
-         window.visualViewport?.removeEventListener('resize', handleViewportChange);
-         window.visualViewport?.removeEventListener('scroll', handleViewportChange);
-      };
-   }, []);
-
-   useEffect(() => {
-      const handleClickOutside = (event: MouseEvent) => {
-         // If click is outside both the chat list and the trigger button
-         if (
-            isOpen &&
-            chatListRef.current &&
-            !chatListRef.current.contains(event.target as Node) &&
-            chatTriggerRef.current &&
-            !chatTriggerRef.current.contains(event.target as Node)
-         ) {
-            setIsOpen(false);
-         }
-      };
-
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-   }, [isOpen]);
-
-   useEffect(() => {
-      if (user) {
-         // Fetch friends list on mount
-         api.get(`/users/${user.id}/friends`)
-            .then(res => setFriends(res.data.friends))
-            .catch(err => console.error(err));
-      }
-   }, [user]);
-
-   useEffect(() => {
-      if (!socket || !user) return;
-
-      const handleOnlineUsers = (ids: number[]) => {
-         setOnlineUserIds(ids);
-      };
-
-      socket.on('online_users', handleOnlineUsers);
-      socket.emit('get_online_users');
-
-      return () => {
-         socket.off('online_users', handleOnlineUsers);
-      };
-   }, [socket, user]);
-
-   if (!user) return null;
-
-   const onlineFriends = friends.filter(f => onlineUserIds.includes(f.id));
-
-   return (
-      <>
-         {/* Sticky Bottom Bar */}
-         <div
-            className="fixed bottom-0 left-0 w-full h-[30px] bg-[var(--card-bg)]/90 border-t border-[var(--border-color)] flex items-center justify-between px-4 z-50 text-white font-sans transition-[bottom] duration-300"
-            style={{ bottom: `${bottomOffset}px` }}
-         >
-
-            {/* Left: Chat Trigger */}
-            <div
-               ref={chatTriggerRef}
-               className="flex items-center gap-2 h-full px-3 hover:bg-[var(--border-color)] cursor-pointer border-r border-[var(--border-color)] select-none"
-               onClick={() => setIsOpen(!isOpen)}
-            >
-               <div className={`w-2 h-2 rounded-full ${onlineFriends.length > 0 ? 'bg-[var(--accent)] shadow-[0_0_4px_var(--accent)]' : 'bg-gray-500'}`}></div>
-               <span className="font-bold text-[12px]">Chat ({onlineFriends.length})</span>
-            </div>
-
-            {/* Right: Settings or minimized chats */}
-            <div className="flex items-center gap-4 h-full">
-               {activeChatUser && (
-                  <div
-                     className="h-full px-3 bg-[var(--accent)] flex items-center gap-2 cursor-pointer text-[12px] font-bold"
-                     onClick={() => setActiveChatUser(activeChatUser)}
-                  >
-                     <span className={`w-2 h-2 rounded-full ${onlineUserIds.includes(activeChatUser.id) ? 'bg-[var(--accent)]' : 'bg-gray-400'}`}></span>
-                     {activeChatUser.name}
-                  </div>
-               )}
-               <Settings size={14} className="text-gray-400 hover:text-white cursor-pointer" />
-            </div>
-         </div>
-
-         {/* Friends List Popup */}
-         {isOpen && (
-            <div
-               ref={chatListRef}
-               className="fixed left-2 w-[200px] bg-[var(--card-bg)] border border-[var(--border-color)] shadow-lg rounded-t-[4px] z-40 max-h-[400px] flex flex-col transition-[bottom,colors] duration-200"
-               style={{ bottom: `${bottomOffset + 30}px` }}
-            >
-               <div className="bg-[var(--bg-color)] p-2 border-b border-[var(--border-soft)] flex justify-between items-center transition-colors duration-200">
-                  <span className="text-[11px] font-bold text-[var(--text-main)] transition-colors duration-200">Amigos {friends.length > 0 && `(${onlineFriends.length}/${friends.length})`}</span>
-                  <div className="flex gap-1">
-                     <span className="text-[9px] text-[var(--accent)] hover:underline cursor-pointer">Ajustes</span>
-                  </div>
-               </div>
-               <div className="overflow-y-auto p-1 flex-1 h-[300px]">
-                  <input type="text" placeholder="Buscar amigo" className="w-full text-[11px] p-1 bg-[var(--input-bg)] text-[var(--input-text)] border border-[var(--border-color)] rounded-lg mb-2 focus:outline-none transition-colors" />
-                  {friends.length > 0 ? friends.map(friend => {
-                     const isOnline = onlineUserIds.includes(friend.id);
-                     return (
-                        <div
-                           key={friend.id}
-                           className="flex items-center gap-2 p-1.5 hover:bg-[var(--border-soft)] cursor-pointer rounded-lg transition-colors duration-200"
-                           onClick={() => {
-                              setActiveChatUser(friend);
-                           }}
-                        >
-                           <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-[var(--accent)]' : 'bg-gray-300'}`}></div>
-                           <img
-                              src={friend.avatar || `/api/proxy/avatar?name=${encodeURIComponent(friend.name)}`}
-                              className={`w-5 h-5 rounded-lg object-cover bg-[var(--bg-color)] ${!isOnline ? 'grayscale opacity-70' : ''}`}
-                              alt={friend.name}
-                           />
-                           <span className={`text-[11px] ${isOnline ? 'text-[var(--text-main)] font-bold' : 'text-gray-500'} truncate transition-colors duration-200`}>{friend.name}</span>
-                        </div>
-                     );
-                  }) : (
-                     <div className="text-[10px] text-gray-400 p-2">No tienes amigos todavía</div>
-                  )}
-               </div>
-            </div>
-         )}
-
-         {/* Active Chat Window */}
-         {activeChatUser && (
-            <ChatWindow
-               friend={activeChatUser}
-               currentUser={user}
-               onClose={() => setActiveChatUser(null)}
-               bottomOffset={bottomOffset + 30}
-            />
-         )}
-      </>
-   );
-};
-
-export default ChatBar;
-
-/** Abre la ventana de chat con un usuario desde cualquier parte (bandeja, perfil). */
+/** Abre la conversación con alguien desde cualquier parte (perfil, amigos). */
 export const openChatWith = (user: User) =>
    window.dispatchEvent(new CustomEvent<User>('fourtty:open-chat', { detail: user }));
 
-/**
- * Ventana de chat flotante. La barra de chat antigua se quitó en favor de /messages,
- * pero desde ahí no había forma de leer ni escribir: esto la vuelve a conectar.
- */
+/** Lleva a la bandeja de mensajes con esa conversación abierta. */
 export const ChatHost: React.FC = () => {
-   const { user } = useAuth();
-   const { socket } = useSocket();
-   const [chatUser, setChatUser] = useState<User | null>(null);
-   const [onlineIds, setOnlineIds] = useState<number[]>([]);
-   const [keyboardOffset, setKeyboardOffset] = useState(0);
-
+   const navigate = useNavigate();
    useEffect(() => {
-      const open = (e: Event) => setChatUser((e as CustomEvent<User>).detail);
+      const open = (e: Event) => navigate('/messages', { state: { chatWith: (e as CustomEvent<User>).detail } });
       window.addEventListener('fourtty:open-chat', open);
       return () => window.removeEventListener('fourtty:open-chat', open);
-   }, []);
-
-   useEffect(() => {
-      if (!socket) return;
-      const onOnline = (ids: number[]) => setOnlineIds(ids);
-      socket.on('online_users', onOnline);
-      socket.emit('get_online_users');
-      return () => { socket.off('online_users', onOnline); };
-   }, [socket]);
-
-   // Con el teclado del móvil abierto, la ventana sube con él
-   useEffect(() => {
-      const vv = window.visualViewport;
-      if (!vv) return;
-      const update = () => setKeyboardOffset(Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)));
-      vv.addEventListener('resize', update);
-      vv.addEventListener('scroll', update);
-      return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); };
-   }, []);
-
-   if (!user || !chatUser) return null;
-
-   // Por encima de la barra inferior de navegación
-   const navHeight = window.innerWidth >= 640 ? 110 : 84;
-   return (
-      <ChatWindow
-         key={chatUser.id}
-         friend={chatUser}
-         currentUser={user}
-         onClose={() => setChatUser(null)}
-         bottomOffset={keyboardOffset > 0 ? keyboardOffset : navHeight}
-         isOnline={onlineIds.includes(chatUser.id)}
-      />
-   );
+   }, [navigate]);
+   return null;
 };

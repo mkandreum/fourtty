@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Tag, MessageSquare, ThumbsUp, ChevronLeft, ChevronRight, User as UserIcon } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { X, Tag, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import api, { apiError } from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { usePhotoModal } from '../contexts/PhotoModalContext';
 import CommentSection from './CommentSection';
-import { Photo } from '../types';
+import { Avatar, assetUrl, timeAgo } from './ui';
 
 const PhotoModal: React.FC = () => {
     const { activePhoto, playlist, isOpen, closePhoto, openPhoto, updateActivePhoto } = usePhotoModal();
@@ -97,10 +97,29 @@ const PhotoModal: React.FC = () => {
         openPhoto(playlist[nextIdx], playlist);
     };
 
+    // Teclado: flechas para pasar fotos, Escape para cerrar
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+            if (e.key === 'Escape') { if (showFriendList) setShowFriendList(null); else closePhoto(); }
+            if (e.key === 'ArrowLeft') goToPrev();
+            if (e.key === 'ArrowRight') goToNext();
+        };
+        window.addEventListener('keydown', onKey);
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen, activePhoto?.id, showFriendList]);
+
     if (!isOpen || !activePhoto) return null;
 
     const currentIndex = playlist.findIndex(p => p.id === activePhoto.id);
-    const userName = activePhoto.user?.name || 'Usuario';
+    const owner = activePhoto.user;
+    const likes = activePhoto._count?.likes || 0;
+    const tags = activePhoto.photoTags || [];
+    const many = playlist.length > 1;
 
     return (
         <AnimatePresence>
@@ -108,222 +127,102 @@ const PhotoModal: React.FC = () => {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="fixed inset-0 bg-black/95 backdrop-blur-2xl z-[999999] flex flex-col"
+                className="fixed inset-0 z-[300] bg-[#0b0b0c] flex flex-col lg:flex-row"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Foto de ${owner?.name || ''}`}
             >
-                {/* Top Bar - Modern Glass */}
-                <motion.div
-                    initial={{ y: -20, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    className="h-[70px] glass border-b border-white/10 flex items-center justify-between px-6"
-                >
-                    <div className="flex items-center gap-6">
-                        {playlist.length > 0 && (
-                            <div className="flex items-center gap-3">
-                                <span className="text-white/40 text-sm font-bold">{currentIndex + 1}</span>
-                                <div className="w-[1px] h-4 bg-white/20" />
-                                <span className="text-white/40 text-sm font-bold">{playlist.length}</span>
-                            </div>
-                        )}
-                        <Link
-                            to={`/profile/${activePhoto.userId}`}
-                            onClick={closePhoto}
-                            className="flex items-center gap-3 group"
-                        >
-                            <img
-                                src={activePhoto.user?.avatar || `/api/proxy/avatar?name=${encodeURIComponent(userName)}`}
-                                className="w-10 h-10 rounded-full ring-2 ring-white/20 group-hover:ring-[var(--accent)] transition-all"
-                                alt={userName}
-                            />
-                            <div>
-                                <h4 className="text-white font-bold text-sm group-hover:text-[var(--accent)] transition-colors">{userName}</h4>
-                                <p className="text-white/40 text-xs">{new Date(activePhoto.createdAt).toLocaleDateString()}</p>
-                            </div>
-                        </Link>
+                {/* La foto */}
+                <div className="relative flex-1 min-h-0 flex items-center justify-center lg:h-full" style={{ minHeight: '46dvh' }}>
+                    <div className="absolute top-0 inset-x-0 flex items-center justify-between p-3 z-10" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}>
+                        <span className="text-white/70 text-[14px] tabular pl-2">{many ? `${currentIndex + 1} de ${playlist.length}` : ''}</span>
+                        <button onClick={closePhoto} className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center" aria-label="Cerrar"><X size={22} /></button>
                     </div>
-                    <button
-                        onClick={closePhoto}
-                        className="p-3 text-white/60 hover:text-white hover:bg-white/10 rounded-full transition-all"
-                    >
-                        <X size={24} />
-                    </button>
-                </motion.div>
 
-                {/* Main Content */}
-                <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-                    {/* Navigation Left */}
-                    {playlist.length > 1 && (
-                        <button
-                            onClick={goToPrev}
-                            className="hidden md:flex w-[80px] items-center justify-center hover:bg-white/5 text-white/30 hover:text-white transition-all group"
-                        >
-                            <div className="p-4 rounded-full group-hover:bg-white/10 transition-all">
-                                <ChevronLeft size={32} strokeWidth={2.5} />
-                            </div>
-                        </button>
-                    )}
-
-                    {/* Image Core */}
-                    <div className="flex-1 flex flex-col items-center justify-center p-2 sm:p-4 md:p-8 relative">
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            className="relative inline-block max-w-full max-h-full"
-                        >
-                            <img
-                                ref={imgRef}
-                                src={getPhotoUrl(activePhoto.url)}
-                                onClick={handleImageClick}
-                                className={`max-w-full max-h-[35vh] sm:max-h-[45vh] md:max-h-[60vh] object-contain rounded-2xl sm:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.8)] ${isTagging ? 'cursor-crosshair' : ''}`}
-                                alt="Selected"
-                            />
-
-                            {/* Tags */}
-                            {activePhoto.photoTags?.map((tag: any) => (
-                                <div key={tag.id} className="absolute group/tag" style={{ left: `${tag.x}%`, top: `${tag.y}%` }}>
-                                    <div className="w-6 h-6 mt-[-12px] ml-[-12px] border-2 border-white shadow-lg bg-[var(--accent)]/20 backdrop-blur-md rounded-full opacity-0 group-hover:opacity-100 group-hover/tag:opacity-100 transition-all">
-                                        <UserIcon size={14} className="text-white m-auto mt-[3px]" />
-                                    </div>
-                                    <div className="hidden group-hover/tag:block absolute top-full left-1/2 translate-x-[-50%] mt-2 bg-black/90 backdrop-blur-xl text-white text-xs px-3 py-1.5 rounded-full whitespace-nowrap z-20 border border-white/20">
-                                        {tag.user.name}
-                                    </div>
+                    <div className="relative max-w-full max-h-full">
+                        <img
+                            ref={imgRef}
+                            src={assetUrl(activePhoto.url)}
+                            onClick={handleImageClick}
+                            className={`block max-w-full max-h-[56dvh] lg:max-h-[100dvh] object-contain select-none ${isTagging ? 'cursor-crosshair' : ''}`}
+                            alt={activePhoto.caption || `Foto de ${owner?.name || ''}`}
+                            draggable={false}
+                        />
+                        {tags.filter((t: any) => t.x != null && t.y != null).map((tag: any) => (
+                            <span key={tag.id} className="absolute -translate-x-1/2 mt-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[12px] font-medium whitespace-nowrap pointer-events-none" style={{ left: `${tag.x}%`, top: `${tag.y}%` }}>
+                                {tag.user?.name}
+                            </span>
+                        ))}
+                        {showFriendList && (
+                            <div className="absolute z-20 w-[220px] bg-[var(--surface)] text-[var(--text)] rounded-[14px] shadow-2xl overflow-hidden" style={{ left: `min(${showFriendList.x}%, calc(100% - 220px))`, top: `min(${showFriendList.y}%, calc(100% - 240px))` }}>
+                                <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--border)]">
+                                    <span className="text-[13px] font-semibold">¿Quién es?</span>
+                                    <button onClick={() => setShowFriendList(null)} className="icon-btn !w-8 !h-8" aria-label="Cancelar"><X size={16} /></button>
                                 </div>
-                            ))}
-
-                            {/* Friend List Selector */}
-                            {showFriendList && (
-                                <motion.div
-                                    initial={{ opacity: 0, scale: 0.9 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    className="absolute glass border border-white/20 shadow-2xl rounded-2xl w-[220px] z-50 overflow-hidden"
-                                    style={{ left: `${showFriendList.x}%`, top: `${showFriendList.y}%` }}
-                                >
-                                    <div className="p-3 bg-white/5 border-b border-white/10 text-sm font-bold text-white flex justify-between items-center">
-                                        ¿Quién es?
-                                        <button onClick={() => setShowFriendList(null)} className="p-1 hover:bg-white/10 rounded-full transition-all">
-                                            <X size={14} />
-                                        </button>
-                                    </div>
-                                    <div className="max-h-[250px] overflow-y-auto p-2">
-                                        {friends.map(f => (
-                                            <button
-                                                key={f.id}
-                                                onClick={() => handleAddTag(f.id)}
-                                                className="w-full p-2.5 rounded-xl hover:bg-[var(--accent)] hover:text-white cursor-pointer transition-all flex items-center gap-3 group"
-                                            >
-                                                <img
-                                                    src={f.avatar || `/api/proxy/avatar?name=${encodeURIComponent(f.name)}`}
-                                                    className="w-8 h-8 rounded-full ring-2 ring-white/20 group-hover:ring-white transition-all"
-                                                    alt={f.name}
-                                                />
-                                                <span className="text-sm font-medium text-white/80 group-hover:text-white truncate">{f.name}</span>
+                                <ul className="max-h-[200px] overflow-y-auto p-1">
+                                    {friends.length === 0 && <li className="meta p-3">No tienes amigos que etiquetar.</li>}
+                                    {friends.map(f => (
+                                        <li key={f.id}>
+                                            <button onClick={() => handleAddTag(f.id)} className="row !py-2">
+                                                <Avatar src={f.avatar} name={f.name} lastName={f.lastName} size={28} />
+                                                <span className="text-[14px] truncate">{f.name} {f.lastName}</span>
                                             </button>
-                                        ))}
-                                    </div>
-                                </motion.div>
-                            )}
-                        </motion.div>
-
-                        {/* Mobile Controls */}
-                        {playlist.length > 1 && (
-                            <div className="md:hidden flex gap-4 mt-6">
-                                <button
-                                    onClick={goToPrev}
-                                    className="p-3 text-white bg-white/10 backdrop-blur-md rounded-full border border-white/20 hover:bg-white/20 transition-all"
-                                >
-                                    <ChevronLeft size={24} />
-                                </button>
-                                <button
-                                    onClick={goToNext}
-                                    className="p-3 text-white bg-white/10 backdrop-blur-md rounded-full border border-white/20 hover:bg-white/20 transition-all"
-                                >
-                                    <ChevronRight size={24} />
-                                </button>
+                                        </li>
+                                    ))}
+                                </ul>
                             </div>
                         )}
                     </div>
 
-                    {/* Sidebar - Modern Glass */}
-                    <motion.div
-                        initial={{ x: 20, opacity: 0 }}
-                        animate={{ x: 0, opacity: 1 }}
-                        className="w-full md:w-[420px] glass border-l border-white/10 flex flex-col h-auto max-h-[55vh] md:max-h-full overflow-y-auto"
-                    >
-                        <div className="p-3 sm:p-4 md:p-6 border-b border-white/10">
-                            <div className="flex flex-wrap gap-2 mb-4 sm:mb-6">
-                                <button
-                                    onClick={handleToggleLike}
-                                    className={`flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all ${activePhoto.likedByMe
-                                        ? 'bg-gradient-to-r from-[var(--accent)] to-violet-500 text-white shadow-[0_0_20px_rgba(var(--accent-rgb),0.4)]'
-                                        : 'bg-white/5 text-white/80 border border-white/20 hover:bg-white/10'
-                                        }`}
-                                >
-                                    <ThumbsUp size={16} fill={activePhoto.likedByMe ? 'white' : 'transparent'} />
-                                    <span className="hidden sm:inline">{activePhoto.likedByMe ? '¡Me mola!' : 'Me mola'}</span>
-                                    <span className="sm:hidden">Mola</span>
-                                </button>
-                                {user?.id === activePhoto.userId && (
-                                    <button
-                                        onClick={() => setIsTagging(!isTagging)}
-                                        className={`flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all ${isTagging
-                                            ? 'bg-gradient-to-r from-[var(--accent)] to-violet-500 text-white shadow-[0_0_20px_rgba(var(--accent-rgb),0.4)]'
-                                            : 'bg-white/5 text-white/80 border border-white/20 hover:bg-white/10'
-                                            }`}
-                                    >
-                                        <Tag size={16} />
-                                        {isTagging ? 'Clic en foto' : 'Etiquetar'}
-                                    </button>
-                                )}
-                            </div>
-
-                            {activePhoto._count?.likes! > 0 && (
-                                <div className="mb-3 sm:mb-4 text-xs sm:text-sm text-white/90 font-medium bg-white/5 backdrop-blur-md p-2 sm:p-3 rounded-xl sm:rounded-2xl border border-white/10 flex items-center gap-2">
-                                    <ThumbsUp size={16} className="text-[var(--accent)] shrink-0" />
-                                    <span className="truncate">A {activePhoto._count?.likes} {activePhoto._count?.likes === 1 ? 'persona le mola' : 'personas les mola'}</span>
-                                </div>
-                            )}
-
-                            {activePhoto.photoTags?.length! > 0 && (
-                                <div>
-                                    <h5 className="text-xs font-bold text-white/40 uppercase mb-2 sm:mb-3 tracking-wider">En esta foto:</h5>
-                                    <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                                        {activePhoto.photoTags?.map((tag: any) => (
-                                            <Link
-                                                to={`/profile/${tag.userId}`}
-                                                key={tag.id}
-                                                onClick={closePhoto}
-                                                className="bg-white/5 border border-white/20 text-white/90 text-xs sm:text-sm px-2 sm:px-3 py-1 sm:py-1.5 rounded-full hover:bg-[var(--accent)] hover:border-[var(--accent)] hover:text-white transition-all"
-                                            >
-                                                {tag.user.name}
-                                            </Link>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="p-3 sm:p-4 md:p-6 flex-1 min-h-0">
-                            <h5 className="text-xs sm:text-sm font-bold text-white mb-3 sm:mb-4 flex items-center gap-2">
-                                <MessageSquare size={18} className="text-[var(--accent)]" />
-                                Comentarios
-                            </h5>
-                            <div className="bg-white/5 backdrop-blur-md rounded-xl sm:rounded-2xl border border-white/10 p-2 sm:p-3 md:p-4">
-                                <CommentSection photoId={activePhoto.id} isPhoto={true} initialCommentsCount={activePhoto._count?.comments || 0} />
-                            </div>
-                        </div>
-                    </motion.div>
-
-                    {/* Navigation Right */}
-                    {playlist.length > 1 && (
-                        <button
-                            onClick={goToNext}
-                            className="hidden md:flex w-[80px] items-center justify-center hover:bg-white/5 text-white/30 hover:text-white transition-all group"
-                        >
-                            <div className="p-4 rounded-full group-hover:bg-white/10 transition-all">
-                                <ChevronRight size={32} strokeWidth={2.5} />
-                            </div>
-                        </button>
+                    {many && (
+                        <>
+                            <button onClick={goToPrev} className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center" aria-label="Foto anterior"><ChevronLeft size={24} /></button>
+                            <button onClick={goToNext} className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center" aria-label="Foto siguiente"><ChevronRight size={24} /></button>
+                        </>
+                    )}
+                    {isTagging && !showFriendList && (
+                        <p className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/70 text-white text-[13px] px-3 py-1.5 rounded-full">Toca a la persona en la foto</p>
                     )}
                 </div>
+
+                {/* Información, «Me mola» y comentarios */}
+                <aside className="bg-[var(--surface)] text-[var(--text)] w-full lg:w-[380px] lg:h-full flex flex-col min-h-0 max-h-[54dvh] lg:max-h-none rounded-t-[22px] lg:rounded-none" aria-label="Detalles de la foto">
+                    <div className="flex-1 min-h-0 overflow-y-auto p-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }}>
+                        <div className="flex items-center gap-3">
+                            <Avatar src={owner?.avatar} name={owner?.name} lastName={owner?.lastName} size={44} onClick={() => { closePhoto(); navigate(`/profile/${activePhoto.userId}`); }} />
+                            <div className="min-w-0">
+                                <button onClick={() => { closePhoto(); navigate(`/profile/${activePhoto.userId}`); }} className="block text-[15px] font-semibold truncate hover:underline">{owner?.name} {owner?.lastName}</button>
+                                <p className="meta">{timeAgo(activePhoto.createdAt)}</p>
+                            </div>
+                        </div>
+                        {activePhoto.caption && <p className="text-[16px] leading-relaxed mt-4 whitespace-pre-line">{activePhoto.caption}</p>}
+
+                        <div className="flex flex-wrap items-center gap-2 mt-4">
+                            <button onClick={handleToggleLike} aria-pressed={!!activePhoto.likedByMe} className={`btn btn-sm ${activePhoto.likedByMe ? 'btn-soft' : 'btn-secondary'}`}>
+                                <Heart size={17} fill={activePhoto.likedByMe ? 'currentColor' : 'none'} /> Me mola {likes > 0 && <span className="tabular">{likes}</span>}
+                            </button>
+                            <button onClick={() => { setIsTagging(t => !t); setShowFriendList(null); }} aria-pressed={isTagging} className={`btn btn-sm ${isTagging ? 'btn-soft' : 'btn-secondary'}`}>
+                                <Tag size={16} /> {isTagging ? 'Cancelar' : 'Etiquetar'}
+                            </button>
+                        </div>
+
+                        {tags.length > 0 && (
+                            <p className="meta mt-3">
+                                Salen: {tags.map((t: any, i: number) => (
+                                    <React.Fragment key={t.id}>
+                                        {i > 0 && ', '}
+                                        <button onClick={() => { closePhoto(); navigate(`/profile/${t.userId ?? t.user?.id}`); }} className="font-semibold text-[var(--text)] hover:underline">{t.user?.name}</button>
+                                    </React.Fragment>
+                                ))}
+                            </p>
+                        )}
+
+                        <div className="mt-5 pt-5 border-t border-[var(--border)]">
+                            <h2 className="section-title mb-3">Comentarios</h2>
+                            <CommentSection key={activePhoto.id} photoId={activePhoto.id} isPhoto initialCommentsCount={activePhoto._count?.comments || 0} />
+                        </div>
+                    </div>
+                </aside>
             </motion.div>
         </AnimatePresence>
     );

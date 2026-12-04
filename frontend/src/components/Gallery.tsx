@@ -1,123 +1,138 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Tag, X, User as UserIcon, MessageSquare, ThumbsUp, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import api from '../api';
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { Heart, Plus, Image as ImageIcon, Lock } from 'lucide-react';
+import api, { apiError } from '../api';
 import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { usePhotoModal } from '../contexts/PhotoModalContext';
-import CommentSection from './CommentSection';
 import { Photo } from '../types';
-import { motion, AnimatePresence } from 'framer-motion';
+import { menuRef } from './LiquidUI';
+import { glassFor, icons } from '../liquid';
+import { assetUrl, EmptyState, PageHeader } from './ui';
 
+/** Las fotos de una persona: cuadrícula a sangre, recortes iguales. */
 const Gallery: React.FC = () => {
     const { id } = useParams<{ id: string }>();
     const { user } = useAuth();
+    const { showToast } = useToast();
+    const { theme } = useTheme();
     const { openPhoto } = usePhotoModal();
+    const navigate = useNavigate();
     const [photos, setPhotos] = useState<Photo[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [userName, setUserName] = useState('');
-    const navigate = useNavigate();
+    const [restricted, setRestricted] = useState(false);
+    const [owner, setOwner] = useState<{ id: number; name: string } | null>(null);
 
     const targetUserId = id || user?.id;
-
-    useEffect(() => {
-        fetchPhotos();
-    }, [targetUserId]);
+    const isOwn = !!user && Number(targetUserId) === user.id;
 
     const fetchPhotos = async () => {
         if (!targetUserId) return;
+        setRestricted(false);
         try {
             const [photosRes, userRes] = await Promise.all([
                 api.get(`/photos/user/${targetUserId}`),
-                api.get(`/users/${targetUserId}`)
+                api.get(`/users/${targetUserId}`),
             ]);
-            const photosWithUser = photosRes.data.photos.map((p: any) => ({
-                ...p,
-                user: userRes.data.user
-            }));
-            setPhotos(photosWithUser);
-            setUserName(userRes.data.user.name);
-        } catch (e) { console.error(e); }
-        finally { setIsLoading(false); }
+            setPhotos(photosRes.data.photos.map((p: any) => ({ ...p, user: userRes.data.user })));
+            setOwner({ id: userRes.data.user.id, name: userRes.data.user.name });
+        } catch (e: any) {
+            if (e?.response?.status === 403) setRestricted(true);
+            else console.error(e);
+        } finally {
+            setIsLoading(false);
+        }
     };
 
-    const getPhotoUrl = (url: string) => {
-        if (url.startsWith('http')) return url;
-        return `${import.meta.env.VITE_API_URL?.replace('/api', '')}${url}`;
+    useEffect(() => { setIsLoading(true); fetchPhotos(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [targetUserId]);
+
+    // Al subir una foto desde la barra, aparece aquí sin recargar
+    useEffect(() => {
+        if (!isOwn) return;
+        const refresh = () => fetchPhotos();
+        window.addEventListener('fourtty:refresh-feed', refresh);
+        return () => window.removeEventListener('fourtty:refresh-feed', refresh);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOwn, targetUserId]);
+
+    const handleDelete = async (photoId: number) => {
+        if (!window.confirm('¿Borrar esta foto? También desaparece del muro.')) return;
+        try {
+            await api.delete(`/photos/${photoId}`);
+            setPhotos(prev => prev.filter(p => p.id !== photoId));
+            showToast('Foto borrada', 'success');
+        } catch (e) {
+            showToast(apiError(e, 'No se pudo borrar la foto'), 'error');
+        }
     };
 
-    if (isLoading) return <div className="p-10 text-center opacity-50">Cargando galería...</div>;
+    const title = isOwn ? 'Tus fotos' : owner ? `Fotos de ${owner.name}` : 'Fotos';
+    const upload = isOwn ? (
+        <button className="btn btn-primary" onClick={() => document.getElementById('nav-photo-upload')?.click()}>
+            <Plus size={18} strokeWidth={2.5} /> Subir foto
+        </button>
+    ) : undefined;
 
-    return (
-        <div className="bg-[var(--bg-color)] min-h-screen transition-colors duration-200">
-            <div className="max-w-[980px] mx-auto p-2 sm:p-3 md:p-4 flex flex-col gap-3 sm:gap-4">
-
-                <div className="bg-[var(--card-bg)] rounded-xl sm:rounded-2xl border border-[var(--border-color)] p-3 sm:p-4 shadow-sm transition-colors duration-200">
-                    <div className="flex justify-between items-center mb-4 sm:mb-6 border-b border-[var(--border-soft)] pb-3 sm:pb-4 transition-colors duration-200">
-                        <h1 className="text-[16px] sm:text-[18px] md:text-[20px] font-bold text-[var(--text-main)] transition-colors duration-200">
-                            Fotos de {userName} <span className="text-gray-400 font-normal text-[12px] sm:text-[14px]">({photos.length})</span>
-                        </h1>
-                        <button
-                            onClick={() => navigate(-1)}
-                            className="text-[var(--text-secondary)] text-[11px] sm:text-[12px] font-bold hover:underline active:underline touch-manipulation"
-                            aria-label="Volver al perfil"
-                        >
-                            « Volver
-                        </button>
-                    </div>
-
-                    {photos.length === 0 ? (
-                        <div className="p-8 sm:p-10 text-center text-gray-400 text-sm">
-                            Este usuario aún no ha subido ninguna foto a su galería.
-                        </div>
-                    ) : (
-                        <motion.div
-                            variants={{
-                                hidden: { opacity: 0 },
-                                show: {
-                                    opacity: 1,
-                                    transition: {
-                                        staggerChildren: 0.03,
-                                        delayChildren: 0.1
-                                    }
-                                }
-                            }}
-                            initial="hidden"
-                            animate="show"
-                            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3 md:gap-4"
-                        >
-                            {photos.map((photo, index) => (
-                                <motion.div
-                                    key={photo.id}
-                                    variants={{
-                                        hidden: { opacity: 0, scale: 0.9 },
-                                        show: { opacity: 1, scale: 1, transition: { duration: 0.3 } }
-                                    }}
-                                    whileHover={{ y: -3, transition: { type: 'spring', stiffness: 300 } }}
-                                    whileTap={{ scale: 0.95 }}
-                                    className="flex flex-col gap-1 group"
-                                >
-                                    <div className="p-0.5 sm:p-1 bg-[var(--card-bg)] border border-[var(--border-color)] shadow-sm hover:shadow-md active:shadow-lg transition-all cursor-pointer rounded-lg touch-manipulation">
-                                        <img
-                                            src={getPhotoUrl(photo.url)}
-                                            className="w-full aspect-square object-cover rounded-md"
-                                            onClick={() => openPhoto(photo, photos)}
-                                            alt={photo.caption || 'Foto'}
-                                        />
-                                    </div>
-                                    <div className="flex justify-between items-center px-1">
-                                        <div className="text-[9px] text-gray-500">{new Date(photo.createdAt).toLocaleDateString()}</div>
-                                        {photo.photoTags?.length > 0 && (
-                                            <div className="flex items-center gap-0.5 text-[9px] text-[var(--accent)] font-bold">
-                                                <Tag size={8} fill="var(--accent)" /> {photo.photoTags.length}
-                                            </div>
-                                        )}
-                                    </div>
-                                </motion.div>
-                            ))}
-                        </motion.div>
-                    )}
+    if (isLoading) {
+        return (
+            <div aria-busy="true" aria-label="Cargando fotos">
+                <div className="ft-skeleton h-8 w-48 mb-6" />
+                <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-1 sm:gap-2">
+                    {Array.from({ length: 12 }).map((_, i) => <div key={i} className="ft-skeleton aspect-square !rounded-[6px]" />)}
                 </div>
             </div>
+        );
+    }
+
+    if (restricted) {
+        return <div className="card"><EmptyState icon={<Lock size={28} />} title="Fotos privadas" text="Solo sus amigos pueden ver sus fotos." /></div>;
+    }
+
+    return (
+        <div className="pb-6">
+            <PageHeader
+                title={title}
+                subtitle={<span className="tabular">{photos.length === 1 ? '1 foto' : `${photos.length} fotos`}</span>}
+                action={upload}
+            />
+
+            {photos.length === 0 ? (
+                <div className="card">
+                    <EmptyState
+                        icon={<ImageIcon size={28} />}
+                        title={isOwn ? 'Aún no has subido fotos' : `${owner?.name || 'Esta persona'} aún no ha subido fotos`}
+                        text={isOwn ? 'Las fotos que subas aparecen aquí y en el muro de tus amigos.' : undefined}
+                        action={isOwn ? upload : <button className="btn btn-secondary" onClick={() => owner && navigate(`/profile/${owner.id}`)}>Ver su perfil</button>}
+                    />
+                </div>
+            ) : (
+                <ul className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-1 sm:gap-2" aria-label={title}>
+                    {photos.map(photo => (
+                        <li
+                            key={photo.id}
+                            ref={menuRef([
+                                { label: 'Ver foto', icon: icons.photos, onSelect: () => openPhoto(photo, photos) },
+                                ...(isOwn ? [{ label: 'Borrar', icon: icons.trash, destructive: true, onSelect: () => handleDelete(photo.id) }] : []),
+                            ], { glass: glassFor(theme) })}
+                        >
+                            <button
+                                type="button"
+                                onClick={() => openPhoto(photo, photos)}
+                                className="group relative block w-full aspect-square overflow-hidden rounded-[6px] sm:rounded-[10px] bg-[var(--raised)]"
+                                aria-label={photo.caption ? `Ver foto: ${photo.caption}` : 'Ver foto'}
+                            >
+                                <img src={assetUrl(photo.url)} alt={photo.caption || ''} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+                                {(photo._count?.likes ?? 0) > 0 && (
+                                    <span className="absolute left-1.5 bottom-1.5 sm:left-2 sm:bottom-2 inline-flex items-center gap-1 rounded-full bg-black/55 text-white text-[11px] font-semibold px-2 py-0.5 tabular">
+                                        <Heart size={11} fill="currentColor" /> {photo._count?.likes}
+                                    </span>
+                                )}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </div>
     );
 };

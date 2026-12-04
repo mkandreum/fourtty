@@ -5,8 +5,7 @@ import ForgotPassword from './components/ForgotPassword';
 import ResetPassword from './components/ResetPassword';
 import Navbar from './components/Navbar';
 import Feed from './components/Feed';
-import Sidebar from './components/Sidebar';
-import LeftPanel from './components/LeftPanel';
+import RightRail from './components/RightRail';
 import Profile from './components/Profile';
 import Gallery from './components/Gallery';
 import People from './components/People';
@@ -43,29 +42,20 @@ const AnimatedPage: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 
 // Fuera de AppContent: si se define dentro del render, React lo trata como un
 // componente nuevo cada vez y desmonta los paneles (y pierde su estado).
+// Inicio: columna central de lectura + columna derecha (desde 1280 px).
+// El resto de pantallas usan todo el ancho del contenido.
 const Layout = ({ children, view }: { children: React.ReactNode, view: ViewState }) => (
-  <div className="min-h-screen bg-[var(--bg-color)] transition-colors duration-200">
-    <div className="main-content-container max-w-[1120px] mx-auto px-0 sm:px-2 md:px-4">
-      <div className={`flex flex-col md:flex-row md:gap-6 lg:gap-8 items-start ${view === ViewState.HOME || view === ViewState.PEOPLE ? 'md:bg-[var(--card-bg)] md:border md:border-[var(--border-color)] md:rounded-2xl lg:rounded-3xl md:shadow-2xl md:mt-2 lg:mt-4 transition-colors duration-200 overflow-hidden' : ''}`}>
-        {view === ViewState.HOME && (
-          <aside className="hidden md:block w-[220px] lg:w-[260px] shrink-0 sticky top-[80px] sm:top-[90px] md:top-[100px] border-r border-[var(--border-soft)] min-h-[calc(100vh-120px)]">
-            <div className="p-3 lg:p-4">
-              <LeftPanel />
-            </div>
-          </aside>
-        )}
-        <main className={`flex-1 min-w-0 w-full bg-[var(--bg-color)] md:bg-transparent ${view === ViewState.PROFILE ? 'max-w-4xl mx-auto' : ''}`}>
-          {children}
-        </main>
-        {(view === ViewState.HOME || view === ViewState.PEOPLE) && (
-          <aside className="hidden lg:block w-[220px] xl:w-[260px] shrink-0 sticky top-[80px] sm:top-[90px] md:top-[100px] border-l border-[var(--border-soft)] min-h-[calc(100vh-120px)]">
-            <div className="p-3 xl:p-4">
-              <Sidebar />
-            </div>
-          </aside>
-        )}
+  <div className="app-main min-h-screen">
+    {view === ViewState.HOME ? (
+      <div className="mx-auto w-full max-w-[1000px] px-4 sm:px-6 lg:px-8 xl:grid xl:grid-cols-[minmax(0,620px)_300px] xl:gap-8 xl:justify-center">
+        <main className="min-w-0 w-full max-w-[620px] mx-auto xl:mx-0">{children}</main>
+        <aside className="hidden xl:block sticky top-8 self-start max-h-[calc(100vh-64px)] overflow-y-auto pb-4" aria-label="Tu actividad">
+          <RightRail />
+        </aside>
       </div>
-    </div>
+    ) : (
+      <main className="mx-auto w-full max-w-[1000px] px-4 sm:px-6 lg:px-8 min-w-0">{children}</main>
+    )}
   </div>
 );
 
@@ -169,7 +159,7 @@ const AppContent = () => {
           <Route path="/messages" element={
             isAuthenticated ? (
               <AnimatedPage>
-                <Layout view={ViewState.HOME}>
+                <Layout view={ViewState.PEOPLE}>
                   <Inbox />
                 </Layout>
               </AnimatedPage>

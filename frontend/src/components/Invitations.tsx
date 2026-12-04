@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { UserPlus, Plus, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import api from '../api';
@@ -14,7 +13,6 @@ const Invitations: React.FC<InvitationsProps> = ({ compact = false }) => {
     const [inviteEmail, setInviteEmail] = useState('');
     const [isInviting, setIsInviting] = useState(false);
     const [myInvitations, setMyInvitations] = useState<any[]>([]);
-    const [isInvitesExpanded, setIsInvitesExpanded] = useState(false);
 
     const fetchInvitations = async () => {
         try {
@@ -48,59 +46,67 @@ const Invitations: React.FC<InvitationsProps> = ({ compact = false }) => {
         }
     };
 
+    const left = user?.invitationsCount || 0;
+    const copy = async (code: string) => {
+        try {
+            await navigator.clipboard.writeText(code);
+            showToast(`Código ${code} copiado`, 'success');
+        } catch {
+            showToast('No se pudo copiar el código', 'error');
+        }
+    };
+
     return (
-        <div className={`${compact ? 'p-0' : 'mb-6 p-4 md:p-6'} border border-[var(--border-color)] rounded-2xl transition-colors duration-200`}>
-            <div
-                className={`flex items-center justify-between ${window.innerWidth < 768 ? 'cursor-pointer' : 'md:cursor-default'}`}
-                onClick={() => { if (window.innerWidth < 768) setIsInvitesExpanded(!isInvitesExpanded); }}
-            >
-                <h4 className={`font-extrabold text-white ${compact ? 'text-[13px]' : 'text-[13px] md:text-[15px]'} flex items-center gap-2 uppercase tracking-wider transition-colors duration-200`}>
-                    <UserPlus size={compact ? 16 : 18} className="text-[var(--accent)]" />
-                    <span>Invitaciones</span>
-                </h4>
-                <div className="flex items-center gap-2">
-                    <div className="bg-[var(--accent)] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg shadow-[var(--accent)]/20">
-                        {user?.invitationsCount || 0}
-                    </div>
-                    {!compact && (
-                        <div className="md:hidden text-gray-400">
-                            {isInvitesExpanded ? <X size={18} /> : <Plus size={18} />}
-                        </div>
-                    )}
-                </div>
+        <div className={compact ? '' : 'card p-4 sm:p-5'}>
+            <div className="flex items-baseline justify-between gap-3">
+                <h2 className="section-title">Invita a alguien</h2>
+                <span className="meta tabular">{left === 1 ? 'Te queda 1' : `Te quedan ${left}`}</span>
             </div>
+            <p className="meta mt-1">Fourtty es por invitación: le llega un código a su correo.</p>
 
-            <div className={`${(isInvitesExpanded || compact) ? 'block' : 'hidden'} md:block mt-3 animate-in fade-in slide-in-from-top-2 duration-300`}>
-                <div className={`flex ${compact ? 'flex-col' : 'flex-col sm:flex-row'} gap-2`}>
-                    <input
-                        type="email"
-                        placeholder="Email de tu amigo..."
-                        className="flex-1 p-3 text-sm border border-[var(--border-color)] rounded-xl bg-[var(--border-soft)] text-white outline-none focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/20 transition-all"
-                        value={inviteEmail}
-                        onChange={(e) => setInviteEmail(e.target.value)}
-                    />
-                    <button
-                        disabled={isInviting || !inviteEmail.trim() || (user?.invitationsCount || 0) <= 0}
-                        onClick={handleSendInvite}
-                        className="bg-gradient-to-tr from-[var(--accent)] to-violet-500 text-white font-bold text-sm px-6 py-3 rounded-xl hover:shadow-[0_0_15px_rgba(var(--accent-rgb),0.4)] disabled:opacity-50 transition-all active:scale-95 shadow-lg"
-                    >
-                        {isInviting ? '...' : (user?.invitationsCount || 0) <= 0 ? 'Sin cupo' : 'Enviar'}
-                    </button>
-                </div>
+            <form
+                className="mt-3 flex flex-col gap-2"
+                onSubmit={(e) => { e.preventDefault(); handleSendInvite(); }}
+            >
+                <label htmlFor={compact ? 'invite-email-compact' : 'invite-email'} className="sr-only">Correo de tu amigo</label>
+                <input
+                    id={compact ? 'invite-email-compact' : 'invite-email'}
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    placeholder="correo@ejemplo.com"
+                    className="field"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                />
+                <button
+                    type="submit"
+                    disabled={isInviting || !inviteEmail.trim() || left <= 0}
+                    className="btn btn-primary btn-block"
+                >
+                    {isInviting ? 'Enviando…' : left <= 0 ? 'No te quedan invitaciones' : 'Enviar invitación'}
+                </button>
+            </form>
 
-                {myInvitations.length > 0 && (
-                    <div className="mt-4 flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                        {myInvitations.slice(0, compact ? 3 : 6).map(inv => (
-                            <div key={inv.id} className="shrink-0 bg-[var(--border-soft)] border border-[var(--border-color)] px-3 py-1 rounded-lg text-[11px] flex items-center gap-2 transition-colors duration-200">
-                                <span className={`font-mono font-bold ${inv.used ? 'text-gray-500 line-through' : 'text-[var(--accent)]'}`}>
+            {myInvitations.length > 0 && (
+                <div className="mt-4">
+                    <p className="text-[13px] font-semibold text-[var(--text)] mb-1">Tus códigos</p>
+                    <ul className="flex flex-col">
+                        {myInvitations.slice(0, compact ? 4 : 8).map(inv => (
+                            <li key={inv.id} className="flex items-center justify-between gap-3 py-2">
+                                <span className={`tabular font-semibold tracking-[0.08em] text-[14px] ${inv.used ? 'text-[var(--faint)] line-through' : 'text-[var(--text)]'}`}>
                                     {inv.code}
                                 </span>
-                                {inv.used && <span className="text-[9px] text-gray-500 italic">Usado</span>}
-                            </div>
+                                {inv.used ? (
+                                    <span className="meta">{inv.usedBy?.name ? `Usado por ${inv.usedBy.name}` : 'Usado'}</span>
+                                ) : (
+                                    <button type="button" onClick={() => copy(inv.code)} className="btn btn-ghost btn-sm">Copiar</button>
+                                )}
+                            </li>
                         ))}
-                    </div>
-                )}
-            </div>
+                    </ul>
+                </div>
+            )}
         </div>
     );
 };

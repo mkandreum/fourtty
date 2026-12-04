@@ -87,7 +87,7 @@ const PageDetails: React.FC = () => {
 
                 {/* Page Header */}
                 <div className="bg-[var(--card-bg)] rounded-sm border border-[var(--border-color)] shadow-sm overflow-hidden transition-colors duration-200">
-                    <div className="h-32 bg-gradient-to-r from-[#2B7BB9] to-[#005599]"></div>
+                    <div className="h-32 bg-[var(--accent-soft)]"></div>
                     <div className="p-4 flex flex-col md:flex-row gap-6 items-start">
                         <div className="w-32 h-32 mt-[-64px] bg-[var(--card-bg)] p-1 rounded-sm shadow-md transition-colors duration-200">
                             <div className="w-full h-full bg-[var(--bg-color)] border border-[var(--border-color)] overflow-hidden flex items-center justify-center transition-colors duration-200">

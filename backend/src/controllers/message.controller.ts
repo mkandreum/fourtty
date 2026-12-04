@@ -18,7 +18,7 @@ export const getConversations = async (req: AuthRequest, res: Response): Promise
             ORDER BY lastId DESC
             LIMIT 100`;
 
-        const userSelect = { select: { id: true, name: true, avatar: true } };
+        const userSelect = { select: { id: true, name: true, lastName: true, avatar: true } };
         const [lastMessages, unread] = await Promise.all([
             prisma.message.findMany({
                 where: { id: { in: lastIds.map(r => Number(r.lastId)) } },

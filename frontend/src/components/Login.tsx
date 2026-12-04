@@ -1,256 +1,158 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { User as UserIcon, MapPin, Smartphone, Info, Mail, Lock, UserPlus, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { motion, AnimatePresence } from 'framer-motion';
 import api from '../api';
 import { LoginResponse } from '../types';
 
+/** Entrar o crear una cuenta (con código de invitación). */
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-
+  const [showPassword, setShowPassword] = useState(false);
   const [isRegister, setIsRegister] = useState(false);
   const [name, setName] = useState('');
   const [lastName, setLastName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
-
   const { login } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
-
     try {
       if (isRegister) {
-        const response = await api.post('/auth/register', {
-          name,
-          lastName,
-          email,
-          password,
-          inviteCode
-        });
+        const response = await api.post('/auth/register', { name, lastName, email, password, inviteCode });
         login(response.data.token, response.data.user);
       } else {
-        const response = await api.post<LoginResponse>('/auth/login', {
-          email,
-          password
-        });
+        const response = await api.post<LoginResponse>('/auth/login', { email, password });
         login(response.data.token, response.data.user);
       }
     } catch (err: any) {
-      if (err.response && err.response.data && err.response.data.error) {
-        setError(err.response.data.error);
-      } else {
-        setError(isRegister ? 'Error al registrarse.' : 'Error al iniciar sesión.');
-      }
+      const msg = err?.response?.data?.error;
+      setError(
+        msg === 'Invalid credentials' ? 'El correo o la contraseña no son correctos.'
+          : msg || (isRegister ? 'No se pudo crear la cuenta. Inténtalo de nuevo.' : 'No se pudo entrar. Inténtalo de nuevo.')
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
+  const switchMode = (register: boolean) => { setIsRegister(register); setError(''); };
+
   return (
-    <div className="min-h-screen flex flex-col font-sans transition-colors duration-200">
-      {/* Optimized Gradient Background */}
-      <div className="flex-1 bg-black relative flex items-center justify-center p-4 overflow-hidden">
+    <div className="min-h-[100dvh] grid lg:grid-cols-[1.05fr_1fr] bg-[var(--ground)]">
+      {/* La idea de Fourtty, en un campo de color de marca */}
+      <section className="hidden lg:flex flex-col justify-between bg-[#5e1835] text-white p-14 xl:p-20" aria-label="Qué es Fourtty">
+        <p className="wordmark !text-white text-[34px]">fourtty</p>
+        <div>
+          <h2 className="text-[64px] xl:text-[76px] font-bold leading-[0.98] tracking-[-0.045em] max-w-[560px]">Tu gente. Sin desconocidos.</h2>
+          <p className="text-[20px] leading-relaxed text-white/80 mt-6 max-w-[460px]">
+            La red social privada para ti y tus amigos. Solo se entra con el código de alguien que ya está dentro.
+          </p>
+        </div>
+        <ul className="grid grid-cols-3 gap-6 text-[15px] text-white/75 max-w-[620px]">
+          <li><b className="block text-white text-[17px] font-semibold mb-1">Por invitación</b>Cada persona entra con el código de un amigo.</li>
+          <li><b className="block text-white text-[17px] font-semibold mb-1">Tus fotos</b>Galerías, etiquetas y comentarios entre amigos.</li>
+          <li><b className="block text-white text-[17px] font-semibold mb-1">Sin anuncios</b>Tu muro solo tiene lo que comparten los tuyos.</li>
+        </ul>
+      </section>
 
-        {/* Decorative blobs - Pink/Red for modern feel */}
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-[var(--accent)]/10 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-pink-600/10 rounded-full blur-[120px]" />
+      {/* Formulario */}
+      <main className="flex flex-col justify-center px-6 py-10 sm:px-10">
+        <div className="w-full max-w-[400px] mx-auto">
+          <div className="lg:hidden mb-8">
+            <p className="wordmark text-[40px]">fourtty</p>
+            <p className="text-[22px] font-semibold tracking-[-0.02em] leading-tight mt-4">Tu gente. Sin desconocidos.</p>
+            <p className="meta !text-[15px] mt-2">La red social privada para ti y tus amigos. Se entra por invitación.</p>
+          </div>
 
-        <div className="max-w-[1100px] w-full flex flex-col lg:flex-row items-center justify-between gap-12 relative z-10">
+          <h1 className="text-[26px] font-bold tracking-[-0.03em] leading-tight mb-5">{isRegister ? 'Crea tu cuenta' : 'Entra en Fourtty'}</h1>
 
-          {/* Left Side: Brand Narrative */}
-          <motion.div
-            initial={{ opacity: 0, x: -50 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="w-full lg:w-1/2 text-left"
-          >
-            <div className="flex items-center gap-3 mb-2">
-              <h1 className="brand-font text-6xl md:text-8xl py-2 text-white">fourtty</h1>
-            </div>
+          <div className="tabs mb-6" role="tablist" aria-label="Entrar o crear cuenta">
+            <button role="tab" className="tab" aria-selected={!isRegister} onClick={() => switchMode(false)}>Entrar</button>
+            <button role="tab" className="tab" aria-selected={isRegister} onClick={() => switchMode(true)}>Crear cuenta</button>
+          </div>
 
-            <div className="space-y-4 max-w-lg">
-              <h2 className="text-3xl md:text-4xl font-extrabold text-white leading-tight">
-                Tu red social de antes, <span className="text-[var(--accent)]">pero moderna!</span>
-              </h2>
-
-
-              <div className="hidden md:grid grid-cols-2 gap-4 pt-6">
-                <div className="glass p-4 rounded-xl flex items-center gap-3 border border-white/10 bg-white/5">
-                  <ShieldCheck className="text-[var(--accent)]" />
-                  <span className="text-sm font-semibold text-slate-200">Seguridad Total</span>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+            {isRegister && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="r-name" className="field-label">Nombre</label>
+                  <input id="r-name" className="field" autoComplete="given-name" required value={name} onChange={e => setName(e.target.value)} />
                 </div>
-                <div className="glass p-4 rounded-xl flex items-center gap-3 border border-white/10 bg-white/5">
-                  <Smartphone className="text-[var(--accent)]" />
-                  <span className="text-sm font-semibold text-slate-200">Experiencia PWA</span>
+                <div>
+                  <label htmlFor="r-last" className="field-label">Apellidos</label>
+                  <input id="r-last" className="field" autoComplete="family-name" value={lastName} onChange={e => setLastName(e.target.value)} />
                 </div>
               </div>
+            )}
+
+            <div>
+              <label htmlFor="l-email" className="field-label">Correo</label>
+              <input id="l-email" type="email" inputMode="email" autoComplete="email" className="field" required value={email} onChange={e => setEmail(e.target.value)} />
             </div>
-          </motion.div>
 
-          {/* Right Side: Centered Modern Card */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="w-full max-w-[440px]"
-          >
-            <div className="glass p-8 rounded-[2.5rem] shadow-2xl ring-1 ring-white/10 backdrop-blur-2xl bg-black/40">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={isRegister ? 'register' : 'login'}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <h3 className="text-2xl font-bold text-white mb-2">
-                    {isRegister ? 'Crea tu cuenta' : '¡Hola de nuevo!'}
-                  </h3>
-                  <p className="text-slate-400 text-sm mb-6">
-                    {isRegister ? 'Únete a la plataforma más exclusiva.' : 'Nos alegra verte. Introduce tus datos.'}
-                  </p>
-
-                  {error && (
-                    <div className="bg-red-500/10 border border-red-500/20 text-red-200 p-3 rounded-xl text-xs mb-4 animate-in fade-in zoom-in">
-                      {error}
-                    </div>
-                  )}
-
-                  <form onSubmit={handleSubmit} className="space-y-4">
-                    {isRegister && (
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                          <label className="text-xs font-bold text-slate-400 ml-1">Nombre</label>
-                          <input
-                            type="text"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            className="w-full !bg-white/5 !border-white/10 p-3 rounded-xl text-white outline-none focus:!border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/50 transition-all text-sm"
-                            placeholder="Nombre"
-                            required
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-xs font-bold text-slate-400 ml-1">Apellidos</label>
-                          <input
-                            type="text"
-                            value={lastName}
-                            onChange={(e) => setLastName(e.target.value)}
-                            className="w-full !bg-white/5 !border-white/10 p-3 rounded-xl text-white outline-none focus:!border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/50 transition-all text-sm"
-                            placeholder="Apellidos"
-                            required
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {isRegister && (
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-slate-400 ml-1">Código de Invitación</label>
-                        <div className="relative">
-                          <input
-                            type="text"
-                            value={inviteCode}
-                            onChange={(e) => setInviteCode(e.target.value)}
-                            className="w-full !bg-white/5 !border-white/10 p-3 pl-10 rounded-xl text-white outline-none focus:!border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/50 transition-all text-sm"
-                            placeholder="CÓDIGO-INVI"
-                            required
-                          />
-                          <Info size={16} className="absolute left-3 top-3.5 text-slate-500" />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-400 ml-1">Correo Electrónico</label>
-                      <div className="relative">
-                        <input
-                          type="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          className="w-full !bg-white/5 !border-white/10 p-3 pl-10 rounded-xl text-white outline-none focus:!border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/50 transition-all text-sm"
-                          placeholder="gmail@ejemplo.com"
-                          required
-                        />
-                        <Mail size={16} className="absolute left-3 top-3.5 text-slate-500" />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex justify-between items-center">
-                        <label className="text-xs font-bold text-slate-400 ml-1">Contraseña</label>
-                        {!isRegister && (
-                          <Link to="/forgot-password" className="text-[10px] text-[var(--accent)] hover:text-pink-400 font-bold transition-colors">
-                            ¿La olvidaste?
-                          </Link>
-                        )}
-                      </div>
-                      <div className="relative">
-                        <input
-                          type="password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          className="w-full !bg-white/5 !border-white/10 p-3 pl-10 rounded-xl text-white outline-none focus:!border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/50 transition-all text-sm"
-                          placeholder="••••••••"
-                          required
-                        />
-                        <Lock size={16} className="absolute left-3 top-3.5 text-slate-500" />
-                      </div>
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={isLoading}
-                      className="w-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white p-4 rounded-2xl font-bold text-[15px] shadow-lg shadow-pink-500/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 mt-4"
-                    >
-                      {isLoading ? (
-                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      ) : (
-                        <>
-                          {isRegister ? 'Unirse ahora' : 'Iniciar Sesión'}
-                          <ArrowRight size={18} />
-                        </>
-                      )}
-                    </button>
-                  </form>
-
-                  <div className="mt-8 text-center">
-                    <button
-                      onClick={() => {
-                        setIsRegister(!isRegister);
-                        setError('');
-                      }}
-                      className="text-slate-400 text-sm hover:text-white transition-colors flex items-center gap-2 justify-center mx-auto"
-                    >
-                      {isRegister ? (
-                        <>¿Ya tienes cuenta? <span className="text-[var(--accent)] font-bold">Entrar</span></>
-                      ) : (
-                        <>¿No tienes cuenta? <span className="text-[var(--accent)] font-bold">Registrarse</span></>
-                      )}
-                    </button>
-                  </div>
-                </motion.div>
-              </AnimatePresence>
+            <div>
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="l-pass" className="field-label">Contraseña</label>
+                {!isRegister && <Link to="/forgot-password" className="text-[13px] font-semibold text-[var(--accent)] hover:underline">¿La has olvidado?</Link>}
+              </div>
+              <div className="relative">
+                <input
+                  id="l-pass"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
+                  className="field pr-12"
+                  required
+                  minLength={isRegister ? 6 : undefined}
+                  aria-describedby={isRegister ? 'pass-help' : undefined}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                />
+                <button type="button" onClick={() => setShowPassword(s => !s)} className="icon-btn absolute right-1 top-1/2 -translate-y-1/2 !w-10 !h-10" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}>
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              {isRegister && <p id="pass-help" className="field-help">Al menos 6 caracteres.</p>}
             </div>
-          </motion.div>
-        </div>
 
-        {/* Bottom Footer Area */}
-        <div className="absolute bottom-6 w-full px-6 flex flex-col md:flex-row justify-between items-center gap-4 text-slate-500 text-[11px] font-medium opacity-60">
-          <div className="flex gap-6 order-2 md:order-1">
-            <span className="hover:text-slate-300 cursor-pointer">Seguridad</span>
-            <span className="hover:text-slate-300 cursor-pointer">Privacidad</span>
-            <span className="hover:text-slate-300 cursor-pointer">Condiciones</span>
-          </div>
-          <div className="flex gap-4 order-1 md:order-2">
-            <span>© Fourtty 2026</span>
-          </div>
+            {isRegister && (
+              <div>
+                <label htmlFor="r-code" className="field-label">Código de invitación</label>
+                <input
+                  id="r-code"
+                  className="field uppercase tracking-[0.12em] font-semibold tabular"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  required
+                  aria-describedby="code-help"
+                  value={inviteCode}
+                  onChange={e => setInviteCode(e.target.value)}
+                />
+                <p id="code-help" className="field-help">Te lo envía por correo un amigo que ya está en Fourtty.</p>
+              </div>
+            )}
+
+            {error && <p className="text-[14px] text-[var(--negative)]" role="alert">{error}</p>}
+
+            <button type="submit" disabled={isLoading} className="btn btn-primary btn-block !min-h-[48px] !text-[15px] mt-1">
+              {isLoading ? (isRegister ? 'Creando la cuenta…' : 'Entrando…') : isRegister ? 'Crear cuenta' : 'Entrar'}
+            </button>
+          </form>
+
+          <p className="meta text-center mt-6">
+            {isRegister ? '¿Ya tienes cuenta? ' : '¿Te han invitado? '}
+            <button onClick={() => switchMode(!isRegister)} className="font-semibold text-[var(--accent)] hover:underline">
+              {isRegister ? 'Entra' : 'Crea tu cuenta'}
+            </button>
+          </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

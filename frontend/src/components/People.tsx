@@ -1,29 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { LiquidSegmented, LiquidSlider } from './LiquidUI';
-import { ACCENT, contentFor, glassFor } from '../liquid';
-import { useTheme } from '../contexts/ThemeContext';
-
-const GENDERS = ['', 'Hombre', 'Mujer'];
-const AGE_MIN = 14;
-const AGE_MAX = 80;
-import { Search, Filter, User as UserIcon, MapPin, Briefcase, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { Search, SlidersHorizontal, X, ChevronRight, Users } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
 import api from '../api';
 import { User } from '../types';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useTheme } from '../contexts/ThemeContext';
+import { LiquidSegmented, LiquidSlider } from './LiquidUI';
+import { ACCENT, contentFor, glassFor } from '../liquid';
+import Dialog from './Dialog';
+import { Avatar, EmptyState, PageHeader } from './ui';
 
+const GENDERS = ['', 'Hombre', 'Mujer'];
+const GENDER_LABELS = ['Todos', 'Chicos', 'Chicas'];
+const AGE_MIN = 14;
+const AGE_MAX = 80;
+type Filters = { gender: string; location: string; ageMin: string; ageMax: string };
+const EMPTY: Filters = { gender: '', location: '', ageMin: '', ageMax: '' };
+
+/** Buscar gente en Fourtty: buscador, filtros en un diálogo y la lista de resultados. */
 const People: React.FC = () => {
     const navigate = useNavigate();
+    const { theme } = useTheme();
     const [users, setUsers] = useState<User[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQ, setSearchQ] = useState('');
-    const { theme } = useTheme();
-    const [filters, setFilters] = useState({
-        gender: '',
-        location: '',
-        ageMin: '',
-        ageMax: ''
-    });
+    const [filters, setFilters] = useState<Filters>(EMPTY);
+    const [draft, setDraft] = useState<Filters>(EMPTY);
+    const [showFilters, setShowFilters] = useState(false);
 
     const fetchUsers = async () => {
         setIsLoading(true);
@@ -34,188 +37,152 @@ const People: React.FC = () => {
             if (filters.location) params.append('location', filters.location);
             if (filters.ageMin) params.append('ageMin', filters.ageMin);
             if (filters.ageMax) params.append('ageMax', filters.ageMax);
-
             const res = await api.get(`/users/search?${params.toString()}`);
             setUsers(res.data.users);
         } catch (e) {
-            console.error("Fetch users error:", e);
+            console.error('Fetch users error:', e);
         } finally {
             setIsLoading(false);
         }
     };
 
     useEffect(() => {
-        const timeoutId = setTimeout(fetchUsers, 500);
-        return () => clearTimeout(timeoutId);
+        const t = setTimeout(fetchUsers, 350);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [searchQ, filters]);
 
-    const handleNavigate = (id: number) => {
-        navigate(`/profile/${id}`);
-    };
+    // Filtros activos, como píldoras que se pueden quitar
+    const active: { key: keyof Filters | 'age'; label: string }[] = [];
+    if (filters.gender) active.push({ key: 'gender', label: GENDER_LABELS[GENDERS.indexOf(filters.gender)] });
+    if (filters.location) active.push({ key: 'location', label: filters.location });
+    if (filters.ageMin || filters.ageMax) active.push({ key: 'age', label: `${filters.ageMin || AGE_MIN}–${filters.ageMax || `${AGE_MAX}+`} años` });
+    const removeFilter = (k: keyof Filters | 'age') =>
+        setFilters(f => (k === 'age' ? { ...f, ageMin: '', ageMax: '' } : { ...f, [k]: '' }));
+
+    const track = theme === 'dark' ? '#262628' : '#ece3e7';
 
     return (
-        <div className="flex flex-col md:flex-row gap-4 p-3 md:p-0">
-            {/* Left Column: Filters */}
-            <aside className="w-full md:w-[240px] shrink-0">
-                <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-[2rem] shadow-xl overflow-hidden transition-colors duration-200 ring-1 ring-black/5 dark:ring-white/5">
-                    <div className="bg-[var(--accent)]/10 border-b border-[var(--border-soft)] p-4 flex items-center gap-2 transition-colors duration-200">
-                        <Filter size={16} className="text-[var(--accent)]" />
-                        <span className="text-[13px] font-extrabold text-[var(--accent)] uppercase tracking-wider">Filtros</span>
-                    </div>
-                    <div className="p-4 flex flex-col gap-6">
-                        {/* Gender */}
-                        <div>
-                            <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Sexo</label>
-                            <LiquidSegmented
-                                items={['Todos', 'Chicos', 'Chicas']}
-                                selected={Math.max(0, GENDERS.indexOf(filters.gender))}
-                                onSelect={(i) => setFilters(f => ({ ...f, gender: GENDERS[i] }))}
-                                accent={ACCENT[theme]}
-                                onAccent="#ffffff"
-                                content={contentFor(theme)}
-                                height={36}
-                                glass={glassFor(theme)}
+        <div className="pb-6">
+            <PageHeader title="Gente" subtitle="Encuentra a tus amigos en Fourtty" />
+
+            <div className="flex gap-2">
+                <div className="search flex-1">
+                    <Search />
+                    <label htmlFor="people-search" className="sr-only">Buscar por nombre</label>
+                    <input
+                        id="people-search"
+                        type="search"
+                        className="field"
+                        placeholder="Buscar por nombre"
+                        value={searchQ}
+                        onChange={(e) => setSearchQ(e.target.value)}
+                    />
+                </div>
+                <button className="btn btn-secondary !min-h-[44px]" onClick={() => { setDraft(filters); setShowFilters(true); }}>
+                    <SlidersHorizontal size={18} />
+                    <span className="hidden sm:inline">Filtros</span>
+                    {active.length > 0 && <span className="count">{active.length}</span>}
+                </button>
+            </div>
+
+            {active.length > 0 && (
+                <ul className="flex flex-wrap gap-2 mt-3" aria-label="Filtros activos">
+                    {active.map(a => (
+                        <li key={a.key}>
+                            <button onClick={() => removeFilter(a.key)} className="pill pill-accent hover:bg-[var(--accent-track)]" aria-label={`Quitar filtro ${a.label}`}>
+                                {a.label} <X size={13} />
+                            </button>
+                        </li>
+                    ))}
+                    <li><button onClick={() => setFilters(EMPTY)} className="pill hover:text-[var(--text)]">Quitar todos</button></li>
+                </ul>
+            )}
+
+            <div className="flex items-baseline justify-between mt-6 mb-2 px-1">
+                <h2 className="section-title">{searchQ || active.length ? 'Resultados' : 'En Fourtty'}</h2>
+                {!isLoading && <span className="meta tabular">{users.length === 1 ? '1 persona' : `${users.length} personas`}</span>}
+            </div>
+
+            {isLoading ? (
+                <div className="card p-2" aria-busy="true" aria-label="Buscando">
+                    {[0, 1, 2, 3].map(i => (
+                        <div key={i} className="flex items-center gap-3 p-3"><div className="ft-skeleton w-12 h-12 !rounded-full" /><div className="flex-1"><div className="ft-skeleton h-3.5 w-1/3" /><div className="ft-skeleton h-3 w-1/2 mt-2" /></div></div>
+                    ))}
+                </div>
+            ) : users.length === 0 ? (
+                <div className="card">
+                    <EmptyState
+                        icon={<Users size={28} />}
+                        title="No hay nadie con esos datos"
+                        text="Prueba con otro nombre o quita algún filtro."
+                        action={(searchQ || active.length > 0) ? <button className="btn btn-secondary" onClick={() => { setSearchQ(''); setFilters(EMPTY); }}>Ver a todo el mundo</button> : undefined}
+                    />
+                </div>
+            ) : (
+                <ul className="card p-2 grid sm:grid-cols-2 sm:gap-x-2">
+                    {users.map(u => {
+                        const meta = [u.age && `${u.age} años`, u.location, u.occupation].filter(Boolean).join(' · ');
+                        return (
+                            <li key={u.id}>
+                                <button className="row" onClick={() => navigate(`/profile/${u.id}`)}>
+                                    <Avatar src={u.avatar} name={u.name} lastName={u.lastName} size={48} />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block text-[15px] font-semibold truncate">{u.name} {u.lastName}</span>
+                                        {meta && <span className="block meta truncate">{meta}</span>}
+                                    </span>
+                                    <ChevronRight size={18} className="text-[var(--faint)] shrink-0" />
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+
+            <AnimatePresence>
+                {showFilters && (
+                    <Dialog
+                        title="Filtros"
+                        onClose={() => setShowFilters(false)}
+                        width={460}
+                        footer={<>
+                            <button className="btn btn-ghost" onClick={() => setDraft(EMPTY)}>Limpiar</button>
+                            <button className="btn btn-primary" onClick={() => { setFilters(draft); setShowFilters(false); }}>Ver resultados</button>
+                        </>}
+                    >
+                        <span className="field-label">Mostrar</span>
+                        <LiquidSegmented
+                            items={GENDER_LABELS}
+                            selected={Math.max(0, GENDERS.indexOf(draft.gender))}
+                            onSelect={(i) => setDraft(d => ({ ...d, gender: GENDERS[i] }))}
+                            accent={ACCENT[theme]} onAccent="#ffffff" content={contentFor(theme)} height={38} glass={glassFor(theme)}
+                        />
+                        <div className="mt-5">
+                            <label htmlFor="f-loc" className="field-label">Vive en</label>
+                            <input id="f-loc" className="field" placeholder="Ciudad" value={draft.location} onChange={(e) => setDraft(d => ({ ...d, location: e.target.value }))} />
+                        </div>
+                        <div className="mt-5">
+                            <span className="field-label">
+                                Edad: <span className="tabular font-normal text-[var(--muted)]">{draft.ageMin || draft.ageMax ? `${draft.ageMin || AGE_MIN} – ${draft.ageMax || `${AGE_MAX}+`} años` : 'cualquiera'}</span>
+                            </span>
+                            <p className="meta mt-2">Desde</p>
+                            <LiquidSlider
+                                value={draft.ageMin ? Number(draft.ageMin) : AGE_MIN} min={AGE_MIN} max={AGE_MAX} step={1}
+                                accent={ACCENT[theme]} track={track} label="Edad mínima"
+                                format={(v) => (v <= AGE_MIN ? 'Cualquiera' : `${v} años`)}
+                                onChange={(v) => setDraft(d => ({ ...d, ageMin: v <= AGE_MIN ? '' : String(Math.min(v, Number(d.ageMax || AGE_MAX))) }))}
+                            />
+                            <p className="meta mt-3">Hasta</p>
+                            <LiquidSlider
+                                value={draft.ageMax ? Number(draft.ageMax) : AGE_MAX} min={AGE_MIN} max={AGE_MAX} step={1}
+                                accent={ACCENT[theme]} track={track} label="Edad máxima"
+                                format={(v) => (v >= AGE_MAX ? 'Cualquiera' : `${v} años`)}
+                                onChange={(v) => setDraft(d => ({ ...d, ageMax: v >= AGE_MAX ? '' : String(Math.max(v, Number(d.ageMin || AGE_MIN))) }))}
                             />
                         </div>
-
-                        {/* Location */}
-                        <div>
-                            <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Localidad</label>
-                            <div className="relative">
-                                <MapPin size={10} className="absolute left-1.5 top-2 text-gray-500" />
-                                <input
-                                    type="text"
-                                    className="w-full bg-[var(--input-bg)] text-[var(--input-text)] border border-[var(--border-color)] rounded-lg py-1 pl-5 pr-1 text-[11px] transition-colors"
-                                    placeholder="Ej: Madrid"
-                                    value={filters.location}
-                                    onChange={(e) => setFilters({ ...filters, location: e.target.value })}
-                                />
-                            </div>
-                        </div>
-
-                        {/* Age Range */}
-                        <div>
-                            <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Edad</label>
-                            {/* Deslizadores de cristal: desde / hasta */}
-                            <div className="flex flex-col gap-1 text-[var(--text-muted)]">
-                                <span className="text-[11px]">Desde</span>
-                                <LiquidSlider
-                                    value={filters.ageMin ? Number(filters.ageMin) : AGE_MIN}
-                                    min={AGE_MIN} max={AGE_MAX} step={1}
-                                    accent={ACCENT[theme]}
-                                    track={theme === 'dark' ? '#262626' : '#e2e8f0'}
-                                    format={(v) => (v <= AGE_MIN ? 'Cualquiera' : `${v} años`)}
-                                    label="Edad mínima"
-                                    onChange={(v) => setFilters(f => ({ ...f, ageMin: v <= AGE_MIN ? '' : String(Math.min(v, Number(f.ageMax || AGE_MAX))) }))}
-                                />
-                                <span className="text-[11px]">Hasta</span>
-                                <LiquidSlider
-                                    value={filters.ageMax ? Number(filters.ageMax) : AGE_MAX}
-                                    min={AGE_MIN} max={AGE_MAX} step={1}
-                                    accent={ACCENT[theme]}
-                                    track={theme === 'dark' ? '#262626' : '#e2e8f0'}
-                                    format={(v) => (v >= AGE_MAX ? 'Cualquiera' : `${v} años`)}
-                                    label="Edad máxima"
-                                    onChange={(v) => setFilters(f => ({ ...f, ageMax: v >= AGE_MAX ? '' : String(Math.max(v, Number(f.ageMin || AGE_MIN))) }))}
-                                />
-                                <span className="text-[11px] text-center">
-                                    {filters.ageMin || filters.ageMax
-                                        ? `${filters.ageMin || AGE_MIN} – ${filters.ageMax || `${AGE_MAX}+`} años`
-                                        : 'Cualquier edad'}
-                                </span>
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={() => {
-                                setFilters({ gender: '', location: '', ageMin: '', ageMax: '' });
-                                setSearchQ('');
-                            }}
-                            className="bg-[var(--card-bg)] text-[#cc0000] border border-[#ffcccc] py-1 rounded-lg text-[10px] font-bold hover:bg-red-500/10 transition-colors"
-                        >
-                            Limpiar filtros
-                        </button>
-                    </div>
-                </div>
-            </aside>
-
-            {/* Main Column: Results */}
-            <main className="flex-1 min-w-0">
-                <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-[2.5rem] shadow-2xl transition-colors duration-200 ring-1 ring-black/5 dark:ring-white/5 overflow-hidden">
-                    <div className="p-6 border-b border-[var(--border-soft)] flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors duration-200">
-                        <h2 className="text-[var(--accent)] font-extrabold text-[18px] flex items-center gap-2 shrink-0">
-                            <UserPlus size={20} /> Gente en {import.meta.env.VITE_APP_NAME || 'Fourtty'}
-                        </h2>
-                        <div className="relative w-full sm:max-w-[320px]">
-                            <input
-                                type="text"
-                                className="w-full bg-[var(--input-bg)] text-[var(--input-text)] border border-[var(--border-color)] rounded-2xl py-2.5 pl-10 pr-4 text-[13px] placeholder-gray-500 focus:ring-2 focus:ring-[var(--accent)]/20 transition-all"
-                                placeholder="Buscar por nombre..."
-                                value={searchQ}
-                                onChange={(e) => setSearchQ(e.target.value)}
-                            />
-                            <Search size={16} className="absolute left-3.5 top-3 text-gray-400" />
-                        </div>
-                    </div>
-
-                    <div className="p-6">
-                        {isLoading ? (
-                            <div className="p-8 text-center text-[12px] text-gray-400">Buscando personas...</div>
-                        ) : users.length === 0 ? (
-                            <div className="p-12 text-center">
-                                <p className="text-[13px] text-gray-500 mb-2">No hemos encontrado a nadie con esos criterios.</p>
-                                <p className="text-[11px] text-[var(--text-secondary)] cursor-pointer hover:underline" onClick={() => { setFilters({ gender: '', location: '', ageMin: '', ageMax: '' }); setSearchQ(''); }}>Mostrar a todo el mundo</p>
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <AnimatePresence mode="popLayout">
-                                    {users.map((u, idx) => (
-                                        <motion.div
-                                            key={u.id}
-                                            initial={{ opacity: 0, y: 10 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            transition={{ delay: (idx % 20) * 0.03 }}
-                                            className="flex gap-3 p-2 border border-transparent hover:border-[var(--border-color)] hover:bg-[var(--bg-color)] rounded-xl cursor-pointer group transition-all"
-                                            onClick={() => handleNavigate(u.id)}
-                                        >
-                                            <div className="w-[60px] h-[60px] shrink-0 bg-[var(--card-bg)] border border-[var(--border-color)] p-[1px] shadow-sm transition-colors duration-200">
-                                                <img
-                                                    src={u.avatar || `/api/proxy/avatar?name=${encodeURIComponent(u.name)}`}
-                                                    alt={u.name}
-                                                    className="w-full h-full object-cover rounded-lg"
-                                                />
-                                            </div>
-                                            <div className="flex-1 min-w-0 flex flex-col justify-center">
-                                                <div className="text-[13px] font-bold text-[var(--text-secondary)] group-hover:underline truncate">{u.name}</div>
-                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                                                    {u.age && (
-                                                        <span className="text-[10px] text-[var(--text-main)] font-bold transition-colors duration-200">{u.age} años</span>
-                                                    )}
-                                                    {u.location && (
-                                                        <span className="text-[10px] text-gray-500 flex items-center gap-0.5 truncate">
-                                                            <MapPin size={8} /> {u.location}
-                                                        </span>
-                                                    )}
-                                                    {u.occupation && (
-                                                        <div className="text-[10px] text-gray-400 flex items-center gap-0.5 mt-0.5 truncate italic">
-                                                            <Briefcase size={8} /> {u.occupation}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <div className="self-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <button className="bg-[var(--accent)] text-white p-1 rounded-full shadow-sm">
-                                                    <UserIcon size={12} fill="white" strokeWidth={0} />
-                                                </button>
-                                            </div>
-                                        </motion.div>
-                                    ))}
-                                </AnimatePresence>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </main>
+                    </Dialog>
+                )}
+            </AnimatePresence>
         </div>
     );
 };

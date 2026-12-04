@@ -86,7 +86,7 @@ export const initSocketHandlers = (io: Server) => {
 
                 const message = await prisma.message.create({
                     data: { senderId: userId, receiverId: recipientId, content },
-                    include: { sender: { select: { id: true, name: true, avatar: true } } }
+                    include: { sender: { select: { id: true, name: true, lastName: true, avatar: true } } }
                 });
 
                 io.to(`user_${recipientId}`).emit('new_message', message);
