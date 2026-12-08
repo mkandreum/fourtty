@@ -116,3 +116,6 @@
 .lui-gbtn::before { padding: var(--lbw-rim-w, .8px); background: linear-gradient(135deg, var(--lbw-rim, transparent) 0%, transparent 42%, transparent 58%, var(--lbw-rim-end, transparent) 100%); }
 .lui-gbtn::after { padding: var(--lbw-drim-w, 1.6px); background: linear-gradient(225deg, var(--lbw-drim, transparent) 0%, transparent 35%, transparent 65%, var(--lbw-drim, transparent) 100%); }
 .lui-gbtn > .lbw-glow { z-index: 0; }
+
+/* Pulsación larga en táctil: que no se seleccione el texto ni salga el menú del sistema al mantener el dedo */
+@media (hover: none) { .lui-lp { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }

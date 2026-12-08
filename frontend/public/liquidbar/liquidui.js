@@ -170,14 +170,30 @@
   }
 
   /** Pulsación larga: llama a `fire(e)` si el dedo se queda quieto `ms`. Devuelve una función para quitarla. */
-  function longPress(target, ms, fire, { slop = 10 } = {}) {
+  /* Último scroll de la página (de cualquier contenedor): un toque que llega con la página aún moviéndose es para
+     frenarla, no para abrir nada. */
+  let lastScroll = 0;
+  if (typeof window !== 'undefined') window.addEventListener('scroll', () => { lastScroll = performance.now(); }, { capture: true, passive: true });
+
+  /**
+   * Pulsación larga. En táctil se cancela en cuanto el dedo se mueve, la página hace scroll o el navegador se
+   * queda el gesto (pointercancel), y se ignora si el toque solo frena un scroll con inercia.
+   */
+  function longPress(target, ms, fire, { slop = 8 } = {}) {
     let t = 0, sx = 0, sy = 0, id = null;
-    const cancel = () => { clearTimeout(t); id = null; };
+    const cancel = () => { clearTimeout(t); id = null; window.removeEventListener('scroll', cancel, true); };
     const down = (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.pointerType !== 'mouse' && performance.now() - lastScroll < 250) return;
       id = e.pointerId; sx = e.clientX; sy = e.clientY;
       clearTimeout(t);
-      t = setTimeout(() => { if (id !== null) { id = null; fire(e); } }, ms);
+      window.addEventListener('scroll', cancel, { capture: true, passive: true });
+      t = setTimeout(() => {
+        if (id === null) return;
+        const still = performance.now() - lastScroll > ms - 50;
+        cancel();
+        if (still) fire(e);
+      }, e.pointerType === 'mouse' ? ms : Math.max(ms, 500));
     };
     const mv = (e) => { if (e.pointerId === id && Math.hypot(e.clientX - sx, e.clientY - sy) > slop) cancel(); };
     target.addEventListener('pointerdown', down);
@@ -185,8 +201,10 @@
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => target.addEventListener(ev, cancel));
     const ctx = (e) => e.preventDefault();
     target.addEventListener('contextmenu', ctx);
+    target.classList.add('lui-lp');
     return () => {
       cancel();
+      target.classList.remove('lui-lp');
       target.removeEventListener('pointerdown', down);
       target.removeEventListener('pointermove', mv);
       ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => target.removeEventListener(ev, cancel));
