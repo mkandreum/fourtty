@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fourtty-cache-v7';
+const CACHE_NAME = 'fourtty-cache-v8';
 const MAX_UPLOAD_ENTRIES = 200;
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 

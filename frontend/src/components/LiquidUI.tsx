@@ -228,7 +228,7 @@ export function useContextMenu(ref: React.RefObject<HTMLElement | null>, items: 
   const ctl = useRef<any>(null);
   useEffect(() => {
     if (!ui() || !ref.current) return;
-    ctl.current = ui().contextMenu(ref.current, { items: latest.current, glass: opts.glass, hold: opts.hold });
+    ctl.current = ui().contextMenu(ref.current, { items: latest.current, glass: opts.glass, ...(opts.hold ? { hold: opts.hold } : {}) });
     return () => { ctl.current?.destroy(); ctl.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -244,7 +244,7 @@ export function menuRef(items: MenuItem[], opts: { glass?: GlassStyle; hold?: nu
   return (el: HTMLElement | null) => {
     if (!el || !ui()) return;
     const host = el as HTMLElement & { __lmenu?: any };
-    if (!host.__lmenu) host.__lmenu = ui().contextMenu(el, { items: [], glass: opts.glass, hold: opts.hold });
+    if (!host.__lmenu) host.__lmenu = ui().contextMenu(el, { items: [], glass: opts.glass, ...(opts.hold ? { hold: opts.hold } : {}) });
     host.__lmenu.o.items = items.map((it) => ({ ...it, onSelect: () => it.onSelect() }));
   };
 }

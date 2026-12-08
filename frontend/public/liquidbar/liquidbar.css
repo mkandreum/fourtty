@@ -52,6 +52,12 @@
   background: linear-gradient(225deg, var(--lbw-drim, transparent) 0%, transparent 35%, transparent 65%, var(--lbw-drim, transparent) 100%);
 }
 
+/* Sin refracción del fondo (Safari/iOS, Firefox): un brillo de canto arriba y abajo hace de grosor del cristal */
+.lbw-norefr {
+  background-image:
+    linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.06) 18%, rgba(255,255,255,0) 40%, rgba(255,255,255,0) 72%, rgba(255,255,255,.10) 100%);
+}
+
 /* Brillo bajo el dedo (GlassGlow) */
 .lbw-glow {
   position: absolute;

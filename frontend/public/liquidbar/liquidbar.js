@@ -263,8 +263,15 @@
     (navigator.userAgentData && navigator.userAgentData.brands && navigator.userAgentData.brands.some((b) => /Chromium/.test(b.brand))) ||
     (/Chrome\/|Chromium\/|Edg\//.test(navigator.userAgent) && !/Firefox|FxiOS|CriOS|EdgiOS/.test(navigator.userAgent))
   );
-  /** Android 12 desenfoca; Android 13 refracta. En web: desenfoque donde haya backdrop-filter, refracción en Chromium. */
+  /**
+   * Android 12 desenfoca; Android 13 refracta. En web: desenfoque donde haya backdrop-filter y refracción del fondo
+   * solo en Chromium (`backdrop-filter: url()`). Safari (iOS) no pinta bien los filtros SVG con mapas de
+   * desplazamiento ni sobre el propio contenido: ahí las lentes amplían su contenido con un `scale` de CSS.
+   */
   const support = { blur: !!backdropProp, refraction: !!backdropProp && isChromium };
+  support.content = support.refraction;
+  /** Sin refracción del fondo (Safari, Firefox) el cristal se apoya en un desenfoque más fuerte para leerse como cristal. */
+  const NO_REFR_BLUR = 22, NO_REFR_SAT = 1.8;
 
   /** Radio de RenderEffect/BlurMaskFilter (Android) → desviación típica de CSS. */
   const sigma = (radius) => (radius > 0 ? radius * 0.57735 + 0.25 : 0);
@@ -533,8 +540,11 @@
     const surface = parseColor(style.surface);
     const fill = tint ? over(parseColor(tint), surface) : surface;
     if (support.blur) {
-      put(el, backdropProp, backdrop(style.blur, style.saturation, filter && filter.id));
+      const blur = support.refraction ? style.blur : Math.max(style.blur, NO_REFR_BLUR);
+      const sat = support.refraction ? style.saturation : Math.max(style.saturation, NO_REFR_SAT);
+      put(el, backdropProp, backdrop(blur, sat, filter && filter.id));
       put(el, 'backgroundColor', css(fill));
+      el.classList.toggle('lbw-norefr', !support.refraction);
     } else {
       const fb = parseColor(style.fallback);
       put(el, 'backgroundColor', css(tint ? over(alphaOf(parseColor(tint), 1), fb) : fb));
@@ -799,7 +809,7 @@
 
       this.capFilter = support.refraction ? new RimFilter(o.glass.refractionHeight, o.glass.refractionAmount) : null;
       this.actFilter = support.refraction && o.action ? new RimFilter(o.glass.refractionHeight, o.glass.refractionAmount) : null;
-      this.lensFilter = support.refraction ? new LensFilter() : null;
+      this.lensFilter = support.content ? new LensFilter() : null;
 
       const div = (cls, parent) => { const d = document.createElement('div'); d.className = cls; if (parent) parent.appendChild(d); return d; };
 
@@ -1121,7 +1131,7 @@
           this.lensFilter.update(lw, lh, 14 * lp);
         }
         const refr = this.lensFilter && lp > 0.002;
-        put(this.lens, backdropProp, backdrop(12 * (1 - lp), 1.5, refr ? this.lensFilter.id : null));
+        put(this.lens, backdropProp, backdrop(support.refraction ? 12 * (1 - lp) : 12, 1.5, refr ? this.lensFilter.id : null));
         const top = alphaOf(indicator, indicator[3] * (1 - lp));
         const under = [0, 0, 0, 0.03 * lp];
         put(this.lens, 'backgroundColor', css(under[3] > 0 ? over(top, under) : top));
@@ -1139,7 +1149,10 @@
       // copia teñida de las pestañas que la lente deja ver, ampliada ×1,2 al pulsar
       put(this.clone, 'width', `${openWidth}px`);
       put(this.clone, 'height', `${inner}px`);
-      put(this.clone, 'transform', `translate(${(rowShift - lx).toFixed(2)}px,${(inset - ly).toFixed(2)}px)`);
+      // Sin filtros SVG (Safari): la lente amplía su contenido con CSS, centrado en la lente
+      const cssZoom = this.lensFilter ? 1 : 1 + 0.14 * lp;
+      if (cssZoom !== 1) put(this.clone, 'transformOrigin', `${(lx - rowShift + lw / 2).toFixed(2)}px ${(ly - inset + lh / 2).toFixed(2)}px`);
+      put(this.clone, 'transform', `translate(${(rowShift - lx).toFixed(2)}px,${(inset - ly).toFixed(2)}px)${cssZoom === 1 ? '' : ` scale(${cssZoom.toFixed(4)})`}`);
       const zoom = lerp(1, LENS_ZOOM, d.pressA.value);
       for (const c of this.cloneCells) put(c, 'transform', zoom === 1 ? '' : `scale(${zoom.toFixed(4)})`);
 
@@ -1282,7 +1295,7 @@
       const div = (cls, parent) => { const d = document.createElement('div'); d.className = cls; if (parent) parent.appendChild(d); return d; };
 
       this.filter = support.refraction ? new RimFilter(o.glass.refractionHeight, o.glass.refractionAmount) : null;
-      this.lensFilter = support.refraction ? new LensFilter() : null;
+      this.lensFilter = support.content ? new LensFilter() : null;
 
       // El cristal de la píldora, sin hijos con contenido: la lente lo «ve» a través de su backdrop-filter.
       this.surface = div('lbw-glass lbp-surface', host);
