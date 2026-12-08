@@ -18,6 +18,7 @@ import ToastContainer from './components/ToastContainer';
 import PhotoModal from './components/PhotoModal';
 import Inbox from './components/Inbox';
 import { ChatHost } from './components/ChatBar';
+import InstallPrompt from './components/InstallPrompt';
 
 // MainLayout is no longer used, AppContent routes directly to children within Layout
 
@@ -171,6 +172,7 @@ const AppContent = () => {
       </AnimatePresence>
       {isAuthenticated && <Navbar />}
       {isAuthenticated && <ChatHost />}
+      {isAuthenticated && <InstallPrompt />}
     </>
   );
 }

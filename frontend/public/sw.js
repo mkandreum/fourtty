@@ -1,6 +1,6 @@
-const CACHE_NAME = 'fourtty-cache-v5';
+const CACHE_NAME = 'fourtty-cache-v6';
 const MAX_UPLOAD_ENTRIES = 200;
-const APP_SHELL = ['/', '/index.html', '/manifest.json'];
+const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();

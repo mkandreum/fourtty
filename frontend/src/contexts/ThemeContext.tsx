@@ -21,10 +21,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         localStorage.setItem('theme', theme);
 
         // Sync theme-color meta tag
-        const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-        if (metaThemeColor) {
-            metaThemeColor.setAttribute('content', theme === 'dark' ? '#000000' : '#fbf7f8');
-        }
+        // Color de la barra del sistema (y de la app instalada): el del tema elegido, no el del sistema
+        document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+            m.removeAttribute('media');
+            m.setAttribute('content', theme === 'dark' ? '#000000' : '#fbf7f8');
+        });
     }, [theme]);
 
     const toggleTheme = () => {
